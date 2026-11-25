@@ -4,14 +4,29 @@ See the [README](../README.md#configuration-and-complete-defaults-overview) for
 setup/defaults and [architecture](architecture.md#themes-and-persistence) for the
 theme-state and persistence flow.
 
-By default, in Select mode press `t` to replace the pane table with a scrollable theme list. In Search mode, `t` is ordinary search text. Use `j`/`k` or ↑/↓ to change the theme cursor, then press Space to toggle between the list and a live pane-table preview before saving. In either view, those keys change only the theme cursor, not the pane selection or search filter. The preview uses the current filtered panes and query, with themed selection, search matches, and visible status colors; its header shows the saved and previewed theme. Enter saves and returns to the pane list; Esc or q cancels and restores the previous theme. The picker keeps the pane selection, search query, and filtered rows unchanged. These are the default bindings: [keymaps](keymaps.md) can replace `select.open_themes` and the six `themes` actions, including `open_help`, with one or two keys each. Both views show the first effective key per displayed footer action, plus configured arrows for navigation, with directed action groups. Each footer action unit wraps intact; footers reserve up to three rows as needed, separately from any notice. Defaults remain fully visible without paging at 80×15 and wider sizes. Only oversized custom footers page automatically every two seconds.
+By default, press `t` in Panes or Agents to open the scrollable theme list. While
+editing search, `t` is ordinary text. Use `j`/`k` or ↑/↓ to change the pending
+theme, then press Space (`Space: preview`) to preview the calling view: the
+Panes table or the agent cards. Press Space again (`Space: back to list`) to
+return to the theme list with the same pending theme. Neither press saves.
 
-Agent uses the same picker and its independent `agent.open_themes` binding. Its
-preview shows Agent cards, including selected-only repository/branch/title details,
-the active status/text filters and stable blocked order. Select previews remain
-tables. The `table`/`list` toggle labels and keymap action names are unchanged;
-references to table-preview controls below also apply to the Agent card preview.
+The preview uses the existing selection and filters, with themed search matches
+and status colors. Its header shows the saved and pending themes. The preview
+in Agents also keeps the stable blocked order and selected-only repository,
+branch and title details. In either view, keyboard theme navigation changes
+only the pending theme, not the pane selection or search filter. Enter saves
+and returns to the calling view; Esc or `q` cancels and restores the previous
+theme. Unless a control is table-specific, the table-preview controls below
+also apply to the card preview.
 Hover selects and expands a card without saving a theme or focusing Herdr.
+
+[Keymaps](keymaps.md) can replace `select.open_themes`, `agent.open_themes`
+and the six `themes` actions, including `open_help`, with one or two keys each.
+Both views show the first effective key per displayed footer action, plus
+configured arrows for navigation. Footer actions wrap intact across up to three
+rows, separately from any notice. Default hints remain fully visible without
+paging at 80×15 and wider sizes. Only oversized custom footers page
+automatically every two seconds.
 
 In either Themes view, `?` opens `Keys — Themes` with the effective Themes
 actions and bindings plus separate fixed mouse controls. Help uses the pending preview palette and its own search;
@@ -44,6 +59,8 @@ search row shows `MODE: HELP`, separately from `Keys — Themes`. These informat
 non-clickable badges reverse the active foreground/background colors, including
 terminal defaults. The theme list has no search row and shows
 `Themes · selected: … · preview: … · keys`.
+In Agents and its search, an active status filter uses the [resolved status color](status-colors.md)
+as the mode badge background. A preview opened from Agents still shows the neutral `MODE: THEMES` badge.
 
 The picker offers Auto (Herdr) plus Herdr v0.9.1's 18 built-ins: `catppuccin`, `catppuccin-latte`, `terminal`, `tokyo-night`, `tokyo-night-day`, `dracula`, `nord`, `gruvbox`, `gruvbox-light`, `one-dark`, `one-light`, `solarized`, `solarized-light`, `kanagawa`, `kanagawa-lotus`, `rose-pine`, `rose-pine-dawn`, and `vesper`. `terminal` uses terminal default foreground and background and ANSI palette colors, not a fixed RGB approximation.
 
@@ -56,7 +73,10 @@ commands or extra notice rows; the renderer's own color and bold styling is reta
 
 At opening, Crossroads reads `theme.jsonc` once under `HERDR_PLUGIN_CONFIG_DIR`, or legacy `theme.json` **only if `.jsonc` is absent**. Both accept JSON plus `//` and `/* … */` comments and object/array trailing commas, but not other JSON5 syntax or duplicate fields. The schema is exactly one `theme` field naming an offered explicit theme, for example `{"theme":"dracula"}`. Missing files select Auto; there is no startup migration, write, or deletion. An existing invalid or unreadable `.jsonc` is never replaced by a legacy `.json` fallback.
 
-Crossroads saves an explicit choice as a minimal `theme.jsonc`, without preserving comments. It writes and syncs a temporary file in the same directory and atomically renames it into place only after writing succeeds, so a failed replacement does not truncate the previous `.jsonc` choice. A legacy `theme.json` is left untouched by explicit saves. Explicitly saving Auto attempts to remove **both** `theme.jsonc` and `theme.json`; deletion failure is reported, even if one file was already removed. It does not pretend the switch succeeded: the picker stays open and the saved in-memory choice is unchanged. Saving keeps the previewed theme in the current popup and loads it again on later openings; unsaved previews affect only the current popup. Crossroads does **not** change Herdr's own config, theme, or terminal colors. A failed save/delete leaves the picker open with a bold, warning-colored `ERROR` notice on its own line above the key help; invalid or unreadable theme files remain untouched, use Mocha, and show the same kind of notice until the next key. Notices start with `ERROR` and omit configuration file names and paths. The notice never replaces the effective navigation or save/cancel help, including at 80×15; long notices may be clipped.
+Crossroads saves an explicit choice as a minimal `theme.jsonc`, without preserving comments. It writes and syncs a temporary file in the same directory and atomically renames it into place only after writing succeeds, so a failed replacement does not truncate the previous `.jsonc` choice. A legacy `theme.json` is left untouched by explicit saves. Explicitly saving Auto attempts to remove **both** `theme.jsonc` and `theme.json`; deletion failure is reported, even if one file was already removed. It does not pretend the switch succeeded: the picker stays open and the saved in-memory choice is unchanged. Saving keeps the previewed theme in the current popup and loads it again on later openings; unsaved previews affect only the current popup. Crossroads does **not** change Herdr's own config, theme, or terminal colors. A failed save/delete leaves the picker open with a bold, warning-colored `ERROR` notice on its own line above the key help; invalid or unreadable theme files remain untouched, use Mocha, and show the same kind of notice. Notices start with `ERROR` and omit configuration file names and paths. The notice never replaces the effective navigation or save/cancel help, including at 80×15; long notices may be clipped.
+
+`ERROR` and `INFO` notices normally clear on the next keypress. While browsing
+Agents, unbound keys leave both the notice and the scrolled viewport in place.
 
 Theme errors alone retain the normal UI with Mocha fallback and pathless notices. When startup also detects keymap or status-color errors, all recoverable theme diagnostics appear on the [common configuration error page](keymaps.md#conflicts-and-error-page), which defines source rows, clipping, scrolling, fixed controls, and popup-size diagnostics. Duplicate occurrences and other reliably detectable field errors are collected together; an unreadable or unparseable file contributes only IO or syntax diagnostics, not invented field errors.
 
@@ -74,4 +94,4 @@ It does not retry lower-priority paths after a selected file fails to load.
 With no path, it uses Mocha. This is the read-only Auto lookup, not permission to
 write host configuration.
 
-Auto recognizes only a single literal `name = "…"` inside `[theme]`, with absent or false `auto_switch` and no additional theme settings or custom sections. Known themes must match the 18 built-in names exactly; `Auto (Herdr)` is only a Crossroads picker entry, not a Herdr theme name. It accepts only simple bare table headers and scalar assignments elsewhere (such as `[ui]` with `foo = 1`); malformed or unsupported syntax falls back to Mocha. This is a conservative choice recognizer, not full TOML validation. A single literal manual name outside the 18 offered themes (for example `catppuccin-mocha` or `Auto (Herdr)`) uses Mocha and shows a subtler, dim-colored `INFO` line above the retained key help until the next key, at startup when Auto is selected and when the picker opens on or moves to Auto. Redrawing does not repeat the notice; a later Auto transition can show it again. This notice does not modify either theme file and is distinct from the `ERROR` notice for an unknown name *in* `theme.jsonc` or legacy `theme.json`. When the Herdr file is missing, unreadable, ambiguous, has unsupported syntax, uses a custom override, or SSH environment variables are present, Auto uses Mocha without this notice. It does not follow live auto-switching or custom Herdr tokens. See [status colors](status-colors.md) for precedence of the separate status overrides.
+Auto recognizes only a single literal `name = "…"` inside `[theme]`, with absent or false `auto_switch` and no additional theme settings or custom sections. Known themes must match the 18 built-in names exactly; `Auto (Herdr)` is only a Crossroads picker entry, not a Herdr theme name. It accepts only simple bare table headers and scalar assignments elsewhere (such as `[ui]` with `foo = 1`); malformed or unsupported syntax falls back to Mocha. This is a conservative choice recognizer, not full TOML validation. A single literal manual name outside the 18 offered themes (for example `catppuccin-mocha` or `Auto (Herdr)`) uses Mocha and shows a subtler, dim-colored `INFO` line above the retained key help at startup when Auto is selected and when the picker opens on or moves to Auto. Redrawing does not repeat the notice; a later Auto transition can show it again. This notice does not modify either theme file and is distinct from the `ERROR` notice for an unknown name *in* `theme.jsonc` or legacy `theme.json`. When the Herdr file is missing, unreadable, ambiguous, has unsupported syntax, uses a custom override, or SSH environment variables are present, Auto uses Mocha without this notice. It does not follow live auto-switching or custom Herdr tokens. See [status colors](status-colors.md) for precedence of the separate status overrides.

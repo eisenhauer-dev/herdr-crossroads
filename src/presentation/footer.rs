@@ -1,10 +1,34 @@
 use ratatui::buffer::CellWidth;
-use ratatui::{style::Style, text::Span};
+use ratatui::{
+    style::{Color, Style},
+    text::Span,
+};
 
-use super::{clipped, columns, wrapped};
+use super::{clipped, columns, sgr_bg, sgr_fg, wrapped};
 use crate::input::Key;
 use crate::keymap::{Action, Context};
 use crate::selection::{Hit, Mode, TableView, Ui};
+
+type HintPart = (String, Option<Hit>);
+
+fn contrast_text(r: u8, g: u8, b: u8) -> Color {
+    let [r, g, b] = [r, g, b].map(|channel| {
+        let channel = f64::from(channel) / 255.0;
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    // Choose whichever yields the higher WCAG contrast ratio against the fill.
+    let value = if (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) {
+        0
+    } else {
+        255
+    };
+    Color::Rgb(value, value, value)
+}
 
 impl Ui {
     pub(crate) fn search_prompt_geometry(&self, width: usize) -> (String, usize) {
@@ -14,13 +38,13 @@ impl Ui {
             self.mode
         } {
             Mode::Select | Mode::Search => match self.table_view {
-                TableView::Select => "MODE: SELECT",
-                TableView::Agent => "MODE: AGENT",
+                TableView::Select => "MODE: PANES",
+                TableView::Agent => "MODE: AGENTS",
             },
             Mode::Help => "MODE: HELP",
             Mode::Themes => "MODE: THEMES",
         };
-        let badge = if badge == "MODE: AGENT" {
+        let badge = if badge == "MODE: AGENTS" {
             format!("{badge} [{}]", self.agent_status_filter.unwrap_or("all"))
         } else {
             badge.to_owned()
@@ -70,15 +94,36 @@ impl Ui {
             }
             clipped(&pages[self.hint_scroll.get() % pages.len()], available)
         };
-        format!(
-            "{text}{}{}{badge}{}",
-            " ".repeat(available.saturating_sub(text.cell_width() as usize) + 1),
-            if ansi { "\x1b[7m" } else { "" },
-            if ansi { "\x1b[27m" } else { "" }
-        )
+        let padding = " ".repeat(available.saturating_sub(text.cell_width() as usize) + 1);
+        if !ansi {
+            return format!("{text}{padding}{badge}");
+        }
+        if let Some(status) = self
+            .agent_status_filter
+            .filter(|_| badge.starts_with("MODE: AGENTS"))
+        {
+            let theme = self.theme();
+            let color = self.status_colors.themed(status, theme);
+            let reset_text = sgr_fg(theme.text);
+            if let Color::Rgb(r, g, b) = color {
+                let fill = sgr_bg(color);
+                let ink = sgr_fg(contrast_text(r, g, b));
+                let reset_bg = if theme.background == Color::Reset {
+                    "\x1b[49m".to_owned()
+                } else {
+                    sgr_bg(theme.background)
+                };
+                format!("{text}{padding}{fill}{ink}{badge}{reset_text}{reset_bg}")
+            } else {
+                let color = sgr_fg(color);
+                format!("{text}{padding}{color}\x1b[7m{badge}\x1b[27m{reset_text}")
+            }
+        } else {
+            format!("{text}{padding}\x1b[7m{badge}\x1b[27m")
+        }
     }
 
-    fn hint_lines(&self, context: Context, width: usize) -> Vec<Vec<(String, Hit)>> {
+    fn hint_lines(&self, context: Context, width: usize) -> Vec<Vec<HintPart>> {
         let actions: &[(Hit, &str)] = match context {
             Context::Select | Context::Agent => &[
                 (Hit::Action(Action::NextRow), "↓pane"),
@@ -91,9 +136,9 @@ impl Ui {
                 (Hit::Action(Action::Close), "exit"),
                 (Hit::Action(Action::OpenHelp), "keys"),
                 if context == Context::Agent {
-                    (Hit::Action(Action::OpenSelect), "select")
+                    (Hit::Action(Action::OpenSelect), "panes")
                 } else {
-                    (Hit::Action(Action::OpenAgent), "agent")
+                    (Hit::Action(Action::OpenAgent), "agents")
                 },
             ],
             Context::Help => &[
@@ -108,34 +153,61 @@ impl Ui {
                 (
                     Hit::Action(Action::TogglePreview),
                     if self.theme_table_preview {
-                        "list"
+                        "back to list"
                     } else {
-                        "table"
+                        "preview"
                     },
                 ),
                 (Hit::Action(Action::Save), "save"),
                 (Hit::Action(Action::Cancel), "cancel"),
             ],
         };
-        let mut lines: Vec<Vec<(String, Hit)>> = Vec::new();
-        for (hit, meaning) in actions {
-            let unit = format!(
-                "{}: {meaning}",
-                match hit {
-                    Hit::Action(action) => self.keymap.footer_labels(context, action.name()),
-                    Hit::Key(Key::Enter) => "Enter".to_owned(),
-                    _ => unreachable!(),
+        let units = actions.iter().filter_map(|(hit, meaning)| {
+            let keys = match hit {
+                Hit::Action(action) => self.keymap.footer_labels(context, action.name()),
+                Hit::Key(Key::Enter) => "Enter".to_owned(),
+                _ => unreachable!(),
+            };
+            (!keys.is_empty()).then(|| vec![(format!("{keys}: {meaning}"), Some(hit.clone()))])
+        });
+        let filters = (context == Context::Agent).then(|| {
+            let mut group = Vec::new();
+            for action in [
+                Action::FilterBlocked,
+                Action::FilterIdle,
+                Action::FilterDone,
+                Action::FilterWorking,
+                Action::FilterUnknown,
+                Action::FilterAll,
+            ] {
+                let binding = self
+                    .keymap
+                    .bindings
+                    .iter()
+                    .find(|b| b.context == context && b.action == action)
+                    .unwrap();
+                for key in &binding.keys {
+                    if !group.is_empty() {
+                        group.push(("/".to_owned(), None));
+                    }
+                    group.push((key.display_label(), Some(Hit::Action(action))));
                 }
-            );
-            if let Some(line) = lines.last_mut().filter(|line| {
-                line.iter().map(|(text, _)| columns(text)).sum::<usize>()
-                    + line.len() * columns(" · ")
-                    + columns(&unit)
-                    <= width.saturating_sub(4)
-            }) {
-                line.push((unit, hit.clone()));
+            }
+            group.push((": Filter".to_owned(), None));
+            group
+        });
+        let mut lines: Vec<Vec<HintPart>> = Vec::new();
+        let mut used = 0;
+        for unit in units.chain(filters) {
+            let size = unit.iter().map(|(text, _)| columns(text)).sum::<usize>();
+            if used > 0 && used + columns(" · ") + size <= width.saturating_sub(4) {
+                let line = lines.last_mut().unwrap();
+                line.push((" · ".to_owned(), None));
+                line.extend(unit);
+                used += columns(" · ") + size;
             } else {
-                lines.push(vec![(unit, hit.clone())]);
+                lines.push(unit);
+                used = size;
             }
         }
         lines
@@ -203,14 +275,12 @@ impl Ui {
             .map(|(row, units)| {
                 let mut line = String::from("  ");
                 let mut x = 2;
-                for (index, (unit, hit)) in units.into_iter().enumerate() {
-                    if index > 0 {
-                        line.push_str(" · ");
-                        x += " · ".cell_width() as usize;
+                for (part, hit) in units {
+                    let width = part.cell_width() as usize;
+                    if let Some(hit) = hit {
+                        self.hit(x, y + row, width, hit);
                     }
-                    let width = unit.cell_width() as usize;
-                    self.hit(x, y + row, width, hit);
-                    line.push_str(&unit);
+                    line.push_str(&part);
                     x += width;
                 }
                 line

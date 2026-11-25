@@ -90,25 +90,17 @@ fn every_action_resolves_only_in_its_declared_modes_with_stable_names() {
             "previous_row",
             vec![Context::Select, Context::Agent],
         ),
-        (
-            Action::PreviousTab,
-            "previous_tab",
-            vec![Context::Select, Context::Agent],
-        ),
-        (
-            Action::NextTab,
-            "next_tab",
-            vec![Context::Select, Context::Agent],
-        ),
+        (Action::PreviousTab, "previous_tab", vec![Context::Select]),
+        (Action::NextTab, "next_tab", vec![Context::Select]),
         (
             Action::NextWorkspace,
             "next_workspace",
-            vec![Context::Select, Context::Agent],
+            vec![Context::Select],
         ),
         (
             Action::PreviousWorkspace,
             "previous_workspace",
-            vec![Context::Select, Context::Agent],
+            vec![Context::Select],
         ),
         (
             Action::FocusPane,
@@ -1917,6 +1909,7 @@ fn documented_jsonc_examples_use_the_production_parser_and_schema() {
     let (map, errors) = Keymap::parse(keymap);
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(map.labels(Context::Select, "next_row"), "J/Down");
+    assert_eq!(map.labels(Context::Agent, "filter_blocked"), "B/!");
     let mouse_example = include_str!("../../docs/keymaps.md")
         .split("```jsonc\n")
         .nth(2)

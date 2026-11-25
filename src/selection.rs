@@ -273,7 +273,10 @@ impl Ui {
     }
 
     fn keyboard(&mut self, key: Key) -> Option<String> {
-        self.follow_selection = true;
+        let agent_browse = self.mode == Mode::Select && self.table_view == TableView::Agent;
+        if !agent_browse {
+            self.follow_selection = true;
+        }
         if self.configuration_failed() {
             match key {
                 Key::Up | Key::Char('k') => self
@@ -287,12 +290,16 @@ impl Ui {
             }
             return None;
         }
+        let too_small = self
+            .popup_size
+            .is_some_and(|(width, height)| width < 80 || height < 15);
+        if agent_browse && !too_small {
+            let action = self.keymap.action(Context::Agent, key)?;
+            return self.action(action);
+        }
         self.theme_error = None;
         self.auto_toast = None;
-        if self
-            .popup_size
-            .is_some_and(|(width, height)| width < 80 || height < 15)
-        {
+        if too_small {
             if matches!(key, Key::Enter | Key::Esc | Key::Char('q')) {
                 self.closed = true;
             }
@@ -318,8 +325,8 @@ impl Ui {
             }
             return None;
         }
-        let visible = self.visible();
         let action = self.keymap.action(self.table_context(), key)?;
+        let visible = self.visible();
         self.select_action(action, &visible)
     }
 

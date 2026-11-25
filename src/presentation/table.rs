@@ -335,7 +335,7 @@ impl Ui {
                     "{}: {}",
                     self.keymap
                         .display_labels(context, if agent { "open_select" } else { "open_agent" }),
-                    if agent { "select" } else { "agent" }
+                    if agent { "panes" } else { "agents" }
                 );
                 let hint = format!(
                     "{}{}{}{}",
@@ -347,7 +347,7 @@ impl Ui {
                     if preview || (self.mode == Mode::Search && self.search_return == Mode::Themes)
                     {
                         format!(
-                            "{}: table, then ",
+                            "{}: cancel, then ",
                             self.keymap.footer_labels(Context::Themes, "cancel")
                         )
                     } else {
@@ -567,9 +567,9 @@ impl Ui {
         let footer = if self.search_return == Mode::Themes {
             "Enter/Esc: preview  Backspace: erase"
         } else if self.table_view == TableView::Agent {
-            "Enter/Esc: agent  Backspace: erase"
+            "Enter/Esc: agents  Backspace: erase"
         } else {
-            "Enter/Esc: select  Backspace: erase"
+            "Enter/Esc: panes  Backspace: erase"
         };
         if ansi {
             let body_height =

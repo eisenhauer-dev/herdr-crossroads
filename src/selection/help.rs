@@ -28,8 +28,8 @@ impl HelpContext {
             Self::Themes => (Context::Themes, &THEMES_KEYS[..]),
         };
         let switch = match self {
-            Self::Select => Some(("Actions", "open_agent", "show agents")),
-            Self::Agent => Some(("Actions", "open_select", "show all panes")),
+            Self::Select => Some(("Actions", "open_agent", "switch to Agents")),
+            Self::Agent => Some(("Actions", "open_select", "switch to Panes")),
             Self::Themes => None,
         };
         keys.iter()
@@ -44,17 +44,17 @@ impl HelpContext {
                 .iter()
                 .copied(),
             )
-            .map(|(category, action, meaning)| HelpEntry {
-                action: Some(
-                    map.bindings
-                        .iter()
-                        .find(|b| b.context == context && b.action.name() == action)
-                        .unwrap()
-                        .action,
-                ),
-                category,
-                meaning,
-                keys: map.display_labels(context, action),
+            .filter_map(|(category, action, meaning)| {
+                let binding = map
+                    .bindings
+                    .iter()
+                    .find(|b| b.context == context && b.action.name() == action)?;
+                Some(HelpEntry {
+                    action: Some(binding.action),
+                    category,
+                    meaning,
+                    keys: map.display_labels(context, action),
+                })
             })
             .chain([
                 HelpEntry {
@@ -88,8 +88,8 @@ impl HelpContext {
 
     pub(crate) fn name(&self) -> &'static str {
         match self {
-            Self::Select => "Select",
-            Self::Agent => "Agent",
+            Self::Select => "Panes",
+            Self::Agent => "Agents",
             Self::Themes => "Themes",
         }
     }
@@ -98,7 +98,11 @@ impl HelpContext {
 const THEMES_KEYS: [(&str, &str, &str); 6] = [
     ("Navigation", "next_theme", "next theme"),
     ("Navigation", "previous_theme", "previous theme"),
-    ("Actions", "toggle_preview", "toggle list/table preview"),
+    (
+        "Actions",
+        "toggle_preview",
+        "switch between preview and theme list",
+    ),
     ("Actions", "save", "save theme"),
     ("Actions", "cancel", "cancel theme selection"),
     ("Actions", "open_help", "show keys"),

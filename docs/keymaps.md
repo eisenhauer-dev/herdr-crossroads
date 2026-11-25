@@ -36,7 +36,8 @@ numbers, escapes, and whitespace. JSON5 extensions such as unquoted names, singl
 quotes, hexadecimal numbers, `NaN`, and missing commas are not accepted. The same
 syntax applies to the legacy `.json` files.
 
-For example, this replaces pane movement while retaining arrows explicitly:
+For example, this replaces movement bindings while retaining arrows explicitly
+and assigns two keys to the Agents blocked filter:
 
 ```jsonc
 {
@@ -49,6 +50,7 @@ For example, this replaces pane movement while retaining arrows explicitly:
   },
   "agent": {
     "open_select": ["S"],
+    "filter_blocked": ["B", "!"],
   },
   "help": {
     "next_category": ["J", "Down"],
@@ -62,6 +64,9 @@ For example, this replaces pane movement while retaining arrows explicitly:
 ```
 
 ## Actions and defaults
+
+The popup calls these two views **Panes** and **Agents**. The configuration
+contexts remain `select` and `agent`, and action IDs are unchanged.
 
 ### `select` — pane navigation
 
@@ -87,7 +92,7 @@ and reconnect snapshots do not reset the highlight to the launch pane.
 | `open_themes` | `t` | Open theme selection |
 | `focus_pane` | `Enter` | Focus the selected visible pane and close |
 | `close` | `Esc`, `q` | Close without focusing a pane |
-| `open_agent` | `a` | Switch to Agent cards without changing host focus |
+| `open_agent` | `a` | Switch to Agents without changing host focus |
 
 Pane, tab and workspace movement wraps in both directions through visible rows
 or blocks, retaining topology order. Tab/workspace jumps select the first visible
@@ -98,26 +103,33 @@ movement. Navigation never focuses a pane.
 Clearing the pane filter retains the last navigated stable pane ID. If a filter
 hides that ID, the first matching row is displayed as a fallback without replacing
 it; clearing the filter reveals the retained selection, not necessarily row one.
-This applies equally to `r` and to executing Select's reset-search entry from Help.
+This applies equally to `r` and to executing the Panes reset-search entry from Help.
 
 ### `agent` — agent-pane navigation
 
 Current source builds can start here directly with `--agent`; no argument starts
-Select. The manifest entries are `crossroads-agent` on Linux/macOS and
+Panes. The manifest entries are `crossroads-agent` on Linux/macOS and
 `crossroads-agent-windows` on Windows. Rebuild the binary and use the updated
 manifest: published 0.3.1 does not support this flag. The launch-pane highlight is
-retained only if it belongs to the Agent view; otherwise the first visible agent
+retained only if it belongs to the Agents view; otherwise the first visible agent
 pane is selected, or none for an empty view. `--agent` cannot be combined with
 `--setup-keybind` in either order; neither setup nor runtime runs in that case.
 
-Agent uses the same navigation, search, reset, help, themes, focus and close actions
-and defaults as Select. Instead of `open_agent`, it has `open_select` (default `s`)
-to return to Select. Configure each context independently: `select.open_agent`
-and `agent.open_select` replace the two switch bindings. Omitted Agent actions
-keep built-in defaults, not custom Select replacements. Collision and key validation
+The Agents view uses the same pane movement defaults (`j`/`k` or Down/Up) and
+the same search, reset, help, themes, focus and close actions as Panes.
+Tab and workspace jumps are Panes-only: by default `h`/`l`, Left/Right and
+Tab/Shift+Tab do not move the selection in Agents, and these actions are absent from
+Keys — Agents. Remove any `next_tab`, `previous_tab`, `next_workspace` or
+`previous_workspace` entries from the `agent` object in the active keymap file
+(`keymaps.jsonc`, or `keymaps.json` if `keymaps.jsonc` is absent). They now
+report an unknown action there. The `select` equivalents still work.
+Instead of `open_agent`, the Agents context has `open_select` (default `s`) to return to Panes.
+Configure each context independently: `select.open_agent`
+and `agent.open_select` replace the two switch bindings. Omitted `agent` actions
+keep built-in defaults, not custom `select` replacements. Collision and key validation
 rules are identical in both contexts.
 
-Agent additionally provides these status actions (not Select actions):
+Agents additionally provides these status actions (not available in Panes):
 
 | Action | Default key | Effect |
 | --- | --- | --- |
@@ -129,71 +141,75 @@ Agent additionally provides these status actions (not Select actions):
 | `filter_unknown` | `u` | Show unknown agents |
 
 Each new popup starts with all statuses. Status and text filters intersect (AND).
-Agent search includes the existing workspace, tab, pane and agent names plus
+Search in Agents includes the existing workspace, tab, pane and agent names plus
 available repository **name**, branch and explicit task title metadata. Matching
 remains case-insensitive subsequence matching within one field, never across fields;
-absent metadata adds no search field. Select search is unchanged. These fields use
+absent metadata adds no search field. Search in Panes is unchanged. These fields use
 the already captured snapshot/worktree data; typing and filtering add no queries.
 Only explicitly associated metadata is used; missing, ambiguous or conflicting
 values are omitted rather than inferred from paths or labels. See the
 [metadata source and association rules](architecture.md#data-flow).
 `r` clears only text, while `a` clears only status. Status actions are independently
-remappable with the same replacement/conflict rules; Keys — Agent shows their
-effective bindings and can execute them. They are not added to the footer.
-The active filter appears as `MODE: AGENT [all]`, `[blocked]`, `[done]`, `[working]`,
-`[idle]` or `[unknown]`. Switching to Select, Help or Themes preserves it; Agent-origin
-theme-table previews apply both filters and the stable blocked order. Their badge
+remappable with the same replacement/conflict rules; Keys — Agents shows their
+effective bindings and can execute them. The Agents footer groups all six
+filters as `b/i/d/w/u/a: Filter` by default, including both effective keys for
+any remapped filter that has two.
+The active filter appears as `MODE: AGENTS [all]`, `[blocked]`, `[done]`, `[working]`,
+`[idle]` or `[unknown]`. The badge for `[all]` uses the usual neutral inversion;
+an active status uses the same color as the card status text (including any
+[status color override](status-colors.md)) as its badge background. Switching to
+Panes, Help or Themes preserves the filter; previews opened from Agents
+apply both filters and the stable blocked order. Their badge
 remains `MODE: THEMES`. Live status changes immediately update the matching set;
-with an active status filter in Agent, a visible selected ID is retained, otherwise
+with an active status filter in Agents, a visible selected ID is retained, otherwise
 selection becomes the first match or none. Filtering never focuses a pane.
 An empty status is displayed and filtered as `unknown`, including for opening
-Agent members that survive reconnect without an agent name. Select is unchanged.
+members of Agents that survive reconnect without an agent name. Panes is unchanged.
 
-Agent includes pane IDs with a detected nonempty agent name in the opening snapshot.
+The Agents view includes pane IDs with a detected nonempty agent name in the opening snapshot.
 Detection first uses the matching snapshot `agents` entry's `display_agent`,
 `name`, or `agent` string (in that order), then the pane's `display_agent` or
 `agent` string. An empty chosen string is not an agent; status alone is not
-agent detection. Display sanitization is the same as for Select.
-It shares Select's query; reconnect does not recapture membership. Agent alone
+agent detection. Display sanitization is the same as for Panes.
+The views share a query; reconnect does not recapture membership. Only Agents
 puts all blocked panes first, initially in topology order, followed by nonblocked
 panes in topology order. Newly blocked panes append to the blocked segment;
 duplicate blocked events do not move them. Leaving blocked restores the pane's
 relative topology position among nonblocked panes; reentry appends again.
-Transitions are tracked even in Select, Help, Themes, or when search hides a pane.
-Navigation, Help actions and theme-table previews use the same Agent order.
+Transitions are tracked even in Panes, Help, Themes, or when search hides a pane.
+Navigation, Help actions and theme previews use the same order as Agents.
 Status reordering retains the selected pane ID, never jumps to a newly blocked
-pane, and never changes host focus. Select always retains topology order.
+pane, and never changes host focus. Panes always retains topology order.
 Switching retains the selected pane ID if visible, otherwise selects the first
 matching pane, or none for zero matches. Switching never focuses a pane. `r` clears
 the shared query outside search; while editing, all printable action keys are ordinary text.
-Enter focuses only a visible candidate. Search returns to the originating table,
-and Help and Themes preserve that table view; Themes table preview uses its Agent
-membership and shared query rather than all panes.
+Enter focuses only a visible candidate. Search returns to the originating view,
+and Help and Themes preserve it. A theme preview opened from Agents uses that
+view's membership and filters rather than all panes.
 
-Select retains its table columns and italic terminal headings (explicit ANSI
-italic on/off; plain text stays unstyled). Agent instead stacks full-width cards,
+Panes retains its table columns and italic terminal headings (explicit ANSI
+italic on/off; plain text stays unstyled). Agents instead stacks full-width cards,
 without column or group headings. Each card shows agent/status and
 `Workspace › Tab › Pane`. Only the selected card adds available `Repository:`,
 `Branch:` and `Titel:` lines. Missing metadata and a title identical to the complete
 location line are omitted. Each field is one line, clipped with `…` at whole
 terminal grapheme boundaries; cards have two to five content rows, plus a blank
 row between cards. Status colors and search highlighting use the active theme.
-Agent-origin Themes previews show cards; Select-origin previews keep the table.
-Navigation follows card order, with tab/workspace jumps targeting adjacent
-contiguous visible blocks, including repeated blocks after status reordering.
+Themes previews show agent cards or the Panes table, depending on the calling view.
+Navigation moves one card at a time in visible order, including after status reordering.
 Scrolling advances by cards and accounts for the selected card's variable height;
 keyboard navigation brings the whole selected card back into view.
 
-Empty views retain the search bar, rules and footer (Select also its headings). The message and
+Empty views retain the search bar, rules and footer (Panes also its headings). The message and
 key hint are centered horizontally and together vertically in the available table
-body: Select shows `No matching panes`; Agent shows `No agent panes` when no
+body: Panes shows `No matching panes`; Agents shows `No agent panes` when no
 opening-snapshot member remains in the current topology, otherwise
 `No matching agent panes` for an empty search result. Live agent-name changes do
 not redefine that membership. Empty bodies have no pane mouse targets.
-Hints show effective reset-search and table-switch bindings; Agent without panes
-only offers the switch back to Select. During search, hints first say
-`Enter/Esc, then` because bindings are text while editing. Theme-table previews
-also name the effective cancel key to return to the table before those actions.
+Hints show effective reset-search and mode-switch bindings; Agents without panes
+only offers the switch back to Panes. During search, hints first say
+`Enter/Esc, then` because bindings are text while editing. Theme previews
+also name the effective cancel key to return to the calling view before those actions.
 Long hints wrap at word boundaries to the table width; the complete message/hint
 block remains centered, including search in a Themes preview at 80×15.
 The existing 80×15 minimum is unchanged.
@@ -220,13 +236,13 @@ or none), rather than restoring the launch pane. See [runtime details](architect
 | `previous_category` | `k`, `Up` | Move backward through visible help entries |
 | `open_search` | `f` | Edit the independent help search |
 | `reset_search` | `r` | Clear the help filter |
-| `close` | `Esc`, `q` | Return to the calling Select, Agent or Themes view |
+| `close` | `Esc`, `q` | Return to the calling Panes, Agents or Themes view |
 
-`?` opens help from Select, Agent or Themes (list or table preview); it does not close Help by default. All close/cancel
+`?` opens help from Panes, Agents or Themes (list or preview); it does not close Help by default. All close/cancel
 lists remain replaceable with one or two custom keys.
 
 In Help navigation, fixed **Enter executes the marked visible action**. First
-leave Help and restore the actual caller (Select, Agent or the same Themes list/table
+leave Help and restore the actual caller (Panes, Agents or the same Themes list or
 preview, pending theme, pane selection, filter and viewport), then dispatch that
 entry's action identity in the caller. No remapped physical key is synthesized.
 For example, next-theme changes the pending Themes choice; focus-pane focuses
@@ -236,30 +252,35 @@ press Enter again to execute. Workspace directions have separate entries so
 each keyboard entry has exactly one action. Fixed mouse entries are informational
 and do nothing on Enter. The Help footer shows `Enter: run`.
 
-### `themes` — list and pane-table preview
+<a id="themes--list-and-pane-table-preview"></a>
+
+### `themes` — theme list and preview
 
 | Action | Default keys | Effect |
 | --- | --- | --- |
 | `next_theme` | `j`, `Down` | Next theme |
 | `previous_theme` | `k`, `Up` | Previous theme |
-| `toggle_preview` | `Space` | Toggle list/table preview |
-| `save` | `Enter` | Persist the choice and return to the table |
-| `cancel` | `Esc`, `q` | Discard the preview and return to the table |
+| `toggle_preview` | `Space` | Preview the calling view (Panes table or agent cards), or go back to the theme list without saving or discarding the pending theme |
+| `save` | `Enter` | Persist the choice and return to the calling view |
+| `cancel` | `Esc`, `q` | Discard the preview and return to the calling view |
 | `open_help` | `?` | Open Keys help for Themes without saving or canceling |
 
 Keys help shows the calling context's actions and effective bindings, not
 hard-coded defaults, plus a separate **Mouse (fixed)** section. Its header is
-`Keys — Select`, `Keys — Agent` or `Keys — Themes`; navigation
+`Keys — Panes`, `Keys — Agents` or `Keys — Themes`; navigation
 and search within help use the configured `help` bindings in either case.
 Closing help without activation restores the caller, including the exact pane query, selection and
-viewport and the theme cursor, list/table preview and saved choice. Opening or
+viewport and the theme cursor, list or preview state and saved choice. Opening or
 closing help without activation neither focuses a pane nor saves or cancels a pending theme.
 
-Existing search rows show a right-aligned informational badge: `MODE: SELECT`,
-`MODE: AGENT [all]` (or the active status), `MODE: HELP` or `MODE: THEMES`. Search is an activity within its originating
-view: pane search keeps `MODE: SELECT` or the Agent status badge, and theme-preview search keeps
-`MODE: THEMES`. Only the badge reverses the active foreground/background
-colors, including terminal defaults; it is not clickable.
+Existing search rows show a right-aligned informational badge: `MODE: PANES`,
+`MODE: AGENTS [all]` (or the active status), `MODE: HELP` or `MODE: THEMES`. Search is an activity within its originating
+view: pane search keeps `MODE: PANES` or the Agents status badge, and theme-preview search keeps
+`MODE: THEMES`. Badges normally reverse the active colors. An active status
+filter in Agents uses the resolved status color as its fill. For RGB fills, the badge
+uses whichever of black or white has higher contrast against the fill; terminal
+palette colors retain reverse video with the status color. Search text and
+padding keep their normal colors. The badge is not clickable.
 Plain-text output includes the same label without styling.
 Populated queries scroll left when they overflow: the `Search:` label stays
 visible and the query's newest complete graphemes fit before the mode badge.
@@ -267,21 +288,22 @@ Only the displayed query changes; filtering still uses the full query.
 While editing search, the visible cursor follows the displayed query tail
 (including typed trailing spaces), with a reserved cell before padding and the
 mode label. Backspace naturally reveals earlier query text again.
-Theme table preview shows `MODE: THEMES`, not `MODE: SELECT`; independent help
+Theme preview shows `MODE: THEMES`, not the badge of the calling view; independent help
 search still shows `MODE: HELP`, separately from its caller header. The theme
 list has no search row and identifies itself with its existing Themes heading.
 Error and undersized pages have no search-row mode label.
 
-Footers show only the first effective key per displayed action. Navigation
-actions additionally show a configured arrow binding if it is not already first,
+Except for the Agents filter group, footers show the first effective key per
+displayed action. Navigation actions additionally show a configured arrow binding
+if it is not already first,
 including custom workspace arrows. No arrow is added to the
 actual bindings: replacing an action without arrows removes its default arrows.
-Second non-arrow keys and second keys for non-navigation actions appear only in
-full Keys help, not footers. Navigation search prompts still show both effective
-keys. Footers reserve the required number of rows, up to three, while
+Other second keys appear only in full Keys help, not footers.
+Navigation search prompts still show both effective keys.
+Footers reserve the required number of rows, up to three, while
 retaining space for the table/list and any notice. Default bindings are fully
 visible without automatic paging at the supported minimum size of 80×15 and at
-wider sizes (for example, two Select footer rows at 80 columns, two at 120,
+wider sizes (for example, two Panes footer rows at 80 columns, two at 120,
 and one at 240). Custom footers requiring more than that budget page every two
 seconds. Oversized selected help entries also scroll automatically while the
 viewport follows selection; wheel scrolling suspends that following until keyboard
@@ -290,7 +312,7 @@ include all wrapped lines.
 
 Within one action, `/` separates displayed keys, as in `j/↓`. Every footer action
 uses `Keybind(s): action`, with direction markers after the colon and ` · `
-between all actions in Select, Help, and Themes (list or table preview), for example
+between all actions in Panes, Agents, Help, and Themes (list or preview), for example
 `j/↓: ↓pane · k/↑: ↑pane`, `h/←: ↑tab · l/→: ↓tab`, and
 `Tab: ↓ws · Shift+Tab: ↑ws`. The tab and workspace arrows describe previous/next
 vertical blocks. All displayed arrow key names use `↑`, `↓`, `←`, `→`.
@@ -309,9 +331,11 @@ Select footers omit `open_search`, `reset_search`, and `open_themes`; Help foote
 omit `open_search` and `reset_search`, even with custom bindings. These actions
 remain available, and the full Keys help entries, fixed search-editing hints,
 and theme picker controls are unchanged.
-Agent footers follow the same rules as Select and show the effective `open_select`
-binding; Select shows `open_agent`. Both switch actions also appear in caller-specific
-Keys help with all effective bindings and can be executed there.
+Agent footers omit tab and workspace jumps, show the effective `open_select`
+binding in place of `open_agent`, and wrap the `/`-separated `Filter` group as
+one unit. Clicking a displayed filter key runs its specific action; the separators
+and `Filter` label do not activate anything. Both switch actions also appear in
+caller-specific Keys help with all effective bindings and can be executed there.
 Keys help retains all effective keys (one or two) for its displayed actions.
 A single custom slash binding is displayed as `/` in Keys help and search prompts,
 for example `Search: / to search`; the default is now `Search: f to search` in
@@ -417,7 +441,7 @@ and custom bindings remain available. Crossroads does not write this setting.
   Footer hits retain each rendered action's identity even when distinct bindings
   share a display label, such as special `Down` and literal `↓`.
   Search return/erase and configuration-error scroll/close controls are clickable.
-  Actions absent from a footer (including theme opening and filter reset) remain
+  Actions absent from a footer (including theme opening and search reset) remain
   reachable through executable Help entries.
 - Wheel down/up scrolls **only the active viewport**, one row (one Agent card) at a time, independently
   of remapped bindings. It preserves the selected/highlighted pane, Help entry or
@@ -428,6 +452,7 @@ and custom bindings remain available. Crossroads does not write this setting.
   typed `j`/`k` still enter search text. Scrolling clamps at the start/end without
   wrapping and is a no-op when all content fits or there are no matches. Rendering
   alone does not bring the selection back into view; keyboard navigation does.
+  Unbound keys in Agent leave the scrolled viewport in place.
   Moving the pointer highlights the row under it in the scrolled viewport.
   Diagnostics retain viewport scrolling; undersized ordinary views remain inert.
 - Header rules, group separators, noninteractive blank space and out-of-bounds
@@ -808,11 +833,12 @@ The public-only workflow guards and existing installed-package gates are unchang
   [Manifest contracts](../tests/test_windows_workflow.py) check all platform entry
   points, Windows `.exe`, `--agent` and preserved popup dimensions.
 - [Agent selection tests](../tests/unit/selection/agent.rs) cover remapped
-  switches/navigation, ordinary action characters during search, shared query,
+  switches/card navigation, rejected Agent jump remaps with Select unchanged,
+  ordinary action characters during search, shared query,
   effective Help/footer keys, Help execution, theme save/cancel/preview/search
   origin, visible-only focus and discarded switch hit regions. The complete
   [keymap PTY](../tests/pty_keymaps.py) repeats direct starts, default/remapped
-  switches and modal/filter returns in classic and Kitty modes.
+  switches, ignored Agent jump keys, and modal/filter returns in classic and Kitty modes.
 
 ### Status, reconnect and metadata
 
@@ -839,7 +865,7 @@ The public-only workflow guards and existing installed-package gates are unchang
 
 - [Card tests](../tests/unit/presentation/agent.rs) assert selected-only optional
   details, omitted duplicate title, sanitization and whole-grapheme clipping,
-  variable-height viewport/wheel recovery, contiguous-block navigation, hover
+  variable-height viewport/wheel recovery, card-by-card navigation, hover
   expansion/stationary-pointer stability, themes and stale geometry rejection
   after selection/filter/status/metadata/resize changes. Agent selection tests
   cover visible Enter/click activation; ConPTY repeats filtered card click and
@@ -900,8 +926,11 @@ python3 tests/pty_hints.py target/release/herdr-crossroads
 ```
 
 The render gate checks effective foreground/background inversion on exactly the
-mode-badge cells in Select and Agent (including search), Help (including search), and Themes
+neutral mode-badge cells in Select and Agent (including search), Help (including search), and Themes
 table preview, at minimum and wider sizes with Mocha, Latte and terminal-default colors.
+Agent card checks at 80×15 also click a footer filter and check that the active
+badge uses the status fill and contrasting text without tinting the search prompt,
+padding, or following row.
 Each mode-color transition waits for a complete draw with the expected search-row
 position, exact query/prompt and editing cursor (or the search-free Themes list),
 not an output gap or a mode badge alone. Deterministic reader regressions replay
@@ -966,7 +995,7 @@ times. Real socket/PTY frame separation and lifecycle checks remain separate;
 the full native PTY gates still measure actual elapsed time with unchanged bounds.
 Mouse search/action preparation also awaits complete draws: typed queries require
 their exact search row and editing cursor, and search return requires the navigation
-footer and hidden cursor before the Help click. The shared `MODE: SELECT` badge
+footer and hidden cursor before the Help click. The shared `MODE: PANES` badge
 alone cannot distinguish editing from navigation. Deterministic regressions replay
 delayed, coalesced and fragmented typing plus stale search/Select repaints, retaining
 the original three-second deadline and read-ahead rather than waiting for quiet.

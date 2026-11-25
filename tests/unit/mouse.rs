@@ -135,7 +135,7 @@ fn fixed_mouse_help_rows_are_informational_on_click_and_enter() {
 fn search_footer(context: Mode) -> (Ui, String, &'static str) {
     let mut state = interactive();
     let return_label = match context {
-        Mode::Select => "Enter/Esc: select",
+        Mode::Select => "Enter/Esc: panes",
         Mode::Help => {
             state.key(Key::Char('?'));
             "Enter/Esc: return to keys"
@@ -211,7 +211,7 @@ fn mouse_search_return_hits_only_its_label_not_separator_cells() {
     for context in [Mode::Select, Mode::Help, Mode::Themes] {
         let (state, line, label) = search_footer(context);
         let badge = match context {
-            Mode::Select => "MODE: SELECT",
+            Mode::Select => "MODE: PANES",
             Mode::Help => "MODE: HELP",
             Mode::Themes => "MODE: THEMES",
             Mode::Search => unreachable!(),

@@ -119,7 +119,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
             console.send(key)
             console.until(expected)
             if key == b"fcod":
-                console.until(b"MODE: SELECT")
+                console.until(b"MODE: PANES")
         console.reset_output()
         console.resize(60, 12)
         console.until(b"ERROR: Crossroads needs minimum content size 80x15.")
@@ -208,6 +208,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
         console.until_table(mode="Agent", query="f to search", selected=(0, "Claude"),
                             panes=("Claude", "codex"), status="all",
                             details=("Repository: Crossroads", "Branch: develop", "Titel: Explicit task"))
+        console.until(b"b/I/d/w/u/X: Filter")
         startup_calls = self.log.read_text().splitlines()
         self.assertEqual(startup_calls, ["api snapshot", "worktree list --workspace w1", "worktree list --workspace w2"])
         console.send(b"fExplicit task\r")
@@ -224,7 +225,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
         console.until_table(mode="Agent", query="codex", selected=(0, "codex"), panes=("codex",), status="idle")
         console.reset_output()
         console.send(b"?")
-        console.until("Keys — Agent".encode())
+        console.until("Keys — Agents".encode())
         console.send(b"q")
         console.until_table(mode="Agent", query="codex", selected=(0, "codex"), panes=("codex",), status="idle")
         console.reset_output()
@@ -282,15 +283,15 @@ class WindowsAcceptanceTests(unittest.TestCase):
         console.send(b"\r")
         console.until_table(mode="Select", query="codex", selected=(0, "codex"), panes=("codex",))
         # Fixed 120x30 fixture: second Select footer row is "Esc: exit · ?: keys".
-        step(mouse(14, 29), "Keys — Select".encode())
+        step(mouse(14, 29), "Keys — Panes".encode())
         step(mouse(4, 15, button=35), b"choose theme")
-        console.until("Keys — Select".encode())
+        console.until("Keys — Panes".encode())
         step(mouse(4, 15), b"Themes")
         heading = "  Themes · selected: Auto (Herdr) · preview: Auto (Herdr) · keys"
         step(mouse(heading.index("keys"), 0), "Keys — Themes".encode())
         step(mouse(4, 4, button=35), b"next theme")
         step(mouse(4, 4), b"preview: catppuccin")
-        footer = "  j/↓: ↓theme · k/↑: ↑theme · Space: table · Enter: save · Esc: cancel"
+        footer = "  j/↓: ↓theme · k/↑: ↑theme · Space: preview · Enter: save · Esc: cancel"
         step(mouse(footer.index("Space:"), 28), b"Agent/Pane Name")
         step(mouse(4, 1), b"Enter/Esc: preview")
         step(b"\r", b"Agent/Pane Name")
@@ -301,7 +302,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
         directory = Path(self.env["HERDR_PLUGIN_CONFIG_DIR"])
         self.assertEqual(json.loads((directory / "theme.jsonc").read_text())["theme"], "terminal")
         # Reset clears the filter, not the stable ID preserved by the wheel.
-        step(mouse(14, 29), "Keys — Select".encode())
+        step(mouse(14, 29), "Keys — Panes".encode())
         step(mouse(4, 14, button=35), b"reset search")
         step(b"\r", b"Claude")
         panes = ("Claude", "Same", "pane 3", "pane 4", "pane 1", "codex", "pane 2")

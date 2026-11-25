@@ -552,7 +552,7 @@ fn absent_own_pane_id_and_empty_topology() {
     assert_eq!(lines[3], format!("  {}", "─".repeat(36)), "{empty_output}");
     assert_eq!(lines[4], "            No matching panes", "{empty_output}");
     assert_eq!(
-        lines[5], "       r: reset search · a: agent",
+        lines[5], "       r: reset search · a: agents",
         "{empty_output}"
     );
     assert_eq!(lines[6], lines[3], "{empty_output}");
@@ -565,7 +565,7 @@ fn absent_own_pane_id_and_empty_topology() {
         .collect::<Vec<_>>()
         .join(" ")
         .replace("/ ", "/");
-    assert_eq!(footer.replace(" · ", " "), "j/↓: ↓pane k/↑: ↑pane h/←: ↑tab l/→: ↓tab Tab: ↓ws Shift+Tab: ↑ws Enter: focus Esc: exit ?: keys a: agent", "{empty_output}");
+    assert_eq!(footer.replace(" · ", " "), "j/↓: ↓pane k/↑: ↑pane h/←: ↑tab l/→: ↓tab Tab: ↓ws Shift+Tab: ↑ws Enter: focus Esc: exit ?: keys a: agents", "{empty_output}");
 }
 
 #[test]

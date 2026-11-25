@@ -93,7 +93,7 @@ fn help_has_independent_search_and_fixed_table_chrome() {
     state.key(Key::Char('?'));
     let lines = state.layout(80, 15, false);
     assert!(lines[0].starts_with("  Search: f to search") && lines[0].ends_with("MODE: HELP"));
-    assert_eq!(lines[1], "  Keys — Select");
+    assert_eq!(lines[1], "  Keys — Panes");
     assert!(lines[2].starts_with("  ─"), "{lines:?}");
     assert!(
         lines.iter().any(|line| line.contains("Navigation")),
@@ -141,7 +141,7 @@ fn help_filter_matches_columns_independently_in_original_order() {
             ("t", "choose theme"),
             ("?", "show keys"),
             ("Esc/q", "close Crossroads"),
-            ("a", "show agents"),
+            ("a", "switch to Agents"),
             ("Hover", "highlight row; theme preview only, never activate"),
             (
                 "Left click",
@@ -308,7 +308,7 @@ fn themes_help_preserves_pending_preview_and_pane_state_without_saving() {
                 vec![
                     ("j/↓", "next theme"),
                     ("k/↑", "previous theme"),
-                    ("Space", "toggle list/table preview"),
+                    ("Space", "switch between preview and theme list"),
                     ("Enter", "save theme"),
                     ("Esc/q", "cancel theme selection"),
                     ("?", "show keys"),
@@ -416,7 +416,7 @@ fn help_header_names_select_caller() {
     assert!(state
         .layout(80, 15, false)
         .iter()
-        .any(|line| line == "  Keys — Select"));
+        .any(|line| line == "  Keys — Panes"));
 }
 
 #[test]

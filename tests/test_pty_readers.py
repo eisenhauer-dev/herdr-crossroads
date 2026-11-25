@@ -63,7 +63,7 @@ class ScreenColorTests(unittest.TestCase):
         self.assertEqual(colors, [[((24, 24, 37), (205, 214, 244))] * 4])
 
     def test_panel_assertion_rejects_reverse_leaking_past_mode_badge(self):
-        badge = "MODE: SELECT"
+        badge = "MODE: PANES"
         row = pty_render.expected_search_row(80, "f to search", "Select")
         prefix = "\x1b[H\x1b[J\x1b[48;2;24;24;37m\x1b[38;2;205;214;244m"
         raw = prefix + row.replace(badge, f"\x1b[7m{badge}\x1b[27m") + "\x1b[K\r\n\x1b[K"
@@ -253,9 +253,7 @@ class ModeColorFrameTests(unittest.TestCase):
                 raw += "  Themes · selected: catppuccin · preview: catppuccin · keys"
             else:
                 row = pty_render.expected_search_row(popup.width, query, mode)
-                badge = f"MODE: {mode}"
-                if mode == "AGENT":
-                    badge += " [all]"
+                badge = {"SELECT": "MODE: PANES", "AGENT": "MODE: AGENTS [all]"}.get(mode, f"MODE: {mode}")
                 if y:
                     raw += "  Themes · saved: catppuccin · preview: catppuccin\r\n"
                 raw += row.replace(badge, f"\x1b[7m{badge}\x1b[27m") + "\x1b[K"
@@ -352,9 +350,8 @@ class ModeColorFrameTests(unittest.TestCase):
 class SearchCursorFrameTests(unittest.TestCase):
     @staticmethod
     def draw(width, mode, text, cursor_x):
-        mode = f"MODE: {mode.upper()}"
-        if mode == "MODE: AGENT":
-            mode += " [all]"
+        mode = mode.upper()
+        mode = f"MODE: " + {"SELECT": "PANES", "AGENT": "AGENTS [all]"}.get(mode, mode)
         row = "  Search: " + text
         row += " " * (width - 2 - len(mode) - sum(2 if c == "界" else 1 for c in row)) + mode
         return f"\x1b[H\x1b[J{row}\x1b[1;{cursor_x + 1}H\x1b[?25h".encode()
@@ -409,7 +406,7 @@ class SearchCursorFrameTests(unittest.TestCase):
             popup = popups[-1]
             query = "" if data == b"\x7f" else data.decode()
             popup.query = query
-            badge = f"MODE: {popup.mode.upper()}" + (" [all]" if popup.mode == "Agent" else "")
+            badge = {"Select": "MODE: PANES", "Agent": "MODE: AGENTS [all]"}.get(popup.mode, f"MODE: {popup.mode.upper()}")
             budget = popup.width - 4 - len(badge) - 1
             query_budget = budget - 9
             if len(query) < 10:
@@ -485,7 +482,7 @@ class SearchCursorFrameTests(unittest.TestCase):
     def test_wrong_query_or_cursor_cannot_satisfy_final_state(self):
         for invalid in (
             lambda final: final.replace(b"xxxxx", b"yyyyy", 1),
-            lambda final: final.replace(b"\x1b[1;127H", b"\x1b[1;126H"),
+            lambda final: final.replace(b"\x1b[1;128H", b"\x1b[1;127H"),
         ):
             with self.subTest(invalid=invalid):
                 self.run_cases(lambda now, intermediate, final: [(now, invalid(final))], times_out=True)
@@ -532,14 +529,14 @@ class MouseReadinessTests(unittest.TestCase):
         def paint(query="f to search", searching=False, help_view=False, selected=0):
             names = ("pane 3", "pane 4", "pane 1", "pane 2") if query == "pane" else ("codex",) if query != "f to search" else panes
             lines = [pty_keymaps.expected_search_row(120, query, "Help" if help_view else "Select"),
-                     "  Keys — Select" if help_view else "  " + "─" * 116,
+                     "  Keys — Panes" if help_view else "  " + "─" * 116,
                      f"    {'Workspace':12} {'Tab':8} {'Agent/Pane Name':24} Status",
                      "  " + "─" * 116]
             lines.extend(f"  {'>' if index == selected else ' '} {'Same':12} {'Same':8} {name:24} idle"
                          for index, name in enumerate(names))
             lines.append("  " + "─" * 116)
             lines.extend([""] * (29 - len(lines)))
-            lines.append("  Enter/Esc: select  Backspace: erase" if searching else "  Esc: exit · ?: keys")
+            lines.append("  Enter/Esc: panes  Backspace: erase" if searching else "  Esc: exit · ?: keys")
             cursor = f"\x1b[1;{11 + len(query)}H\x1b[?25h" if searching else "\x1b[?25l"
             return ("\x1b[?1003h\x1b[?1006h\x1b[H\x1b[J" + "\r\n".join(lines) + cursor).encode()
 
@@ -595,7 +592,7 @@ class MouseReadinessTests(unittest.TestCase):
                     emissions.extend((now + index * 0.02, frame) for index, frame in enumerate(frames, 1))
             elif len(sent) == 9:
                 self.assertEqual(len(emissions), 0, "search return sent before the complete query draw")
-                # A late editing repaint has the same MODE: SELECT badge.
+                # A late editing repaint has the same MODE: PANES badge.
                 emissions.append((now, paint("codex", searching=True) + paint("codex")))
             elif len(sent) == 10:
                 self.assertEqual(len(emissions), 0, "Help click sent before search return was observed")

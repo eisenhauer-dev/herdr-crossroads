@@ -180,7 +180,7 @@ fn help_fixed_chrome_scroll_alignment_and_theme_matches() {
                         " ".repeat(width - 33)
                     )
                 );
-                assert_eq!(lines[1], "  Keys — Select");
+                assert_eq!(lines[1], "  Keys — Panes");
                 assert_eq!(lines[2], "  ".to_owned() + &"─".repeat(width - 4));
                 let budget = state.hint_rows(crate::keymap::Context::Help, width, height);
                 assert_eq!(lines[height - budget - 1], lines[2]);

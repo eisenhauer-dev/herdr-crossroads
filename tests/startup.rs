@@ -135,7 +135,12 @@ fn launch_argument_selects_existing_table_and_reconciles_context_before_first_fr
             .unwrap();
         assert!(output.status.success(), "{output:?}");
         let text = String::from_utf8_lossy(&output.stdout);
-        assert!(text.contains(&format!("MODE: {mode}")), "{args:?}: {text}");
+        let badge = if mode == "AGENT" {
+            "MODE: AGENTS [all]"
+        } else {
+            "MODE: PANES"
+        };
+        assert!(text.contains(badge), "{args:?}: {text}");
         let rows: Vec<_> = text
             .lines()
             .skip(if mode == "AGENT" { 2 } else { 4 })
@@ -1515,7 +1520,7 @@ fn alt_q_in_search_is_ignored_until_piped_input_eof_without_focus() {
     );
     assert_eq!(
         text.lines().last(),
-        Some("  Enter/Esc: select  Backspace: erase"),
+        Some("  Enter/Esc: panes  Backspace: erase"),
         "EOF ended the process while it was still in search, not select"
     );
 }
@@ -1845,7 +1850,7 @@ fn closes_after_q_in_select() {
         "{text}"
     );
     assert!(
-        actions.ends_with("Enter: focus Esc: exit ?: keys a: agent"),
+        actions.ends_with("Enter: focus Esc: exit ?: keys a: agents"),
         "{text}"
     );
 }
@@ -1914,7 +1919,7 @@ fn esc_in_select_closes_on_piped_input_eof() {
         "{text}"
     );
     assert!(
-        actions.ends_with("Enter: focus Esc: exit ?: keys a: agent"),
+        actions.ends_with("Enter: focus Esc: exit ?: keys a: agents"),
         "{text}"
     );
 }

@@ -35,7 +35,7 @@ import tempfile
 import termios
 import time
 import tomllib
-from terminal_screen import Screen
+from terminal_screen import POPUP_BADGES, Screen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +73,13 @@ HISTORICAL_RELEASES = {
     },
 }
 
+# Tagged pane presentation only; neither release needs a notice exception.
+# Sources: presentation/footer.rs, presentation/table.rs, keymap.rs and selection.rs.
+TAGGED_SELECT_RELEASES = {
+    ("0.3.0", "de14702727c80c7b4e31bebe2aa5a673749856ac"),
+    ("0.3.1", "ae10e26972c8852327624036a13bebff01cab571"),
+}
+
 
 def historical_profile(version, commit, archive_sha256, binary_sha256):
     """No version/UI/env heuristic: only the complete reviewed identity opts in."""
@@ -90,21 +97,38 @@ def pinned_notice(profile, data):
     assert digest(data) == expected, "historical notice hash mismatch"
 
 
-def popup_view(screen, profile=None):
-    return screen.popup_view(profile="historical" if profile else "current")
+def popup_profile(version, commit, historical=None):
+    if historical:
+        return "historical"
+    return "select" if (version, commit) in TAGGED_SELECT_RELEASES else "current"
 
 
-def search_input(profile=None):
-    return b"/Arrival" if profile else b"fArrival"
+def search_key(profile):
+    return "/" if profile == "historical" else "f"
 
 
-def filtered_popup(screen, searching, profile=None):
-    text = popup_view(screen, profile)
+def search_input(profile="current"):
+    return (search_key(profile) + "Arrival").encode()
+
+
+def unfiltered_popup(screen, profile="current"):
+    text = screen.popup_view(profile)
+    badge, _ = POPUP_BADGES[profile]
+    prompt = re.match(rf"Search: {search_key(profile)} to search\s+{re.escape(badge)}\b", text)
+    return bool(prompt) and "Origin" in text and "Arrival" in text
+
+
+def filtered_popup(screen, searching, profile="current"):
+    text = screen.popup_view(profile)
     lines = [line for line in text.splitlines() if "Arrival" in line]
-    badge = ("Search" if searching else "Select") if profile else "MODE: SELECT"
-    editing = "Enter/Esc: select  Backspace: erase" in screen.text()
-    return (bool(re.search(r'Search: Arrival\s+' + badge + r'\b', text))
-            and len(lines) == 2 and "Origin" not in text and editing == searching)
+    navigation_badge, editing_badge = POPUP_BADGES[profile]
+    badge = editing_badge if searching else navigation_badge
+    cells = screen.text()
+    footers = {label for label in ("select", "panes")
+               if f"Enter/Esc: {label}  Backspace: erase" in cells}
+    expected_footers = {"panes" if profile == "current" else "select"} if searching else set()
+    return (bool(re.match(rf'Search: Arrival\s+{re.escape(badge)}\b', text))
+            and len(lines) == 2 and "Origin" not in text and footers == expected_footers)
 
 
 def digest(data):
@@ -456,14 +480,12 @@ def run_case(herdr, asset_dir, public_ref=None, public_commit=None,
             reply = rpc("popup.close")
             assert reply.get("error", {}).get("code") == "popup_not_open", reply
 
-        def navigate(origin, arrival, profile=None):
+        def navigate(origin, arrival, profile):
             result("pane.focus", {"pane_id": origin})
             wait_for(lambda: snapshot()["focused_pane_id"] == origin, "baseline focus")
             pane_ids = {p["pane_id"] for p in snapshot()["panes"]}
             open_popup()
-            view = lambda: popup_view(screen, profile)
-            wait_for(lambda: "Origin" in view() and "Arrival" in view()
-                     and ("Select" if profile else "MODE: SELECT") in view(), "unfiltered native popup table")
+            wait_for(lambda: unfiltered_popup(screen, profile), "unfiltered native popup table")
             assert {p["pane_id"] for p in snapshot()["panes"]} == pane_ids, "popup entered ordinary pane topology"
             os.write(master, search_input(profile))
 
@@ -482,8 +504,7 @@ def run_case(herdr, asset_dir, public_ref=None, public_commit=None,
             drain(0.5)
             no_popup()
             open_popup()  # Independent repeatability/closure proof; fresh empty query.
-            wait_for(lambda: "Origin" in view() and "Arrival" in view()
-                     and ("Search: / to search" if profile else "Search: f to search") in view(), "reopened unfiltered native table")
+            wait_for(lambda: unfiltered_popup(screen, profile), "reopened unfiltered native table")
             os.write(master, b"q")
             drain(0.5)
             no_popup()
@@ -602,7 +623,7 @@ def run_case(herdr, asset_dir, public_ref=None, public_commit=None,
                             marker = directories[0] / "distribution-retained-marker"
                             marker.write_text("owned fixture data\n")
                             retained.append(marker)
-                    navigate(*roots, profile)
+                    navigate(*roots, popup_profile(version, source["resolved_commit"], profile))
                     assert all(p.read_text() == "owned fixture data\n" for p in retained)
                     print(json.dumps({"version": version, "ref": source.get("requested_ref"),
                                       "commit": source["resolved_commit"], "binary_sha256": digest(binary.read_bytes()),

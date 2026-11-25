@@ -39,7 +39,7 @@ fields are underlined; narrow columns can clip labels and branch text.
   does not focus a pane; a single visible pane stays selected, and a single block
   remains the target with jumps selecting its first visible pane.
 - No matches displays `No matching panes`, with no selected row or focus
-  candidate. Confirming in Select does not close or focus a pane in that state.
+  candidate. Confirming in Panes does not close or focus a pane in that state.
 
 See [keymaps](keymaps.md) for search and navigation controls, and
 [architecture](architecture.md) for snapshot and reconnect behavior. These rules

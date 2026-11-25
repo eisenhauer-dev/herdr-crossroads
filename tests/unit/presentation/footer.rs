@@ -122,7 +122,7 @@ fn compact_and_roomy_footers_show_navigation_with_final_help_group() {
             "Enter: focus",
             "Esc: exit",
             "?: keys",
-            "a: agent",
+            "a: agents",
         ] {
             assert!(complete.contains(group), "{group}: {complete}");
         }
@@ -241,7 +241,7 @@ fn default_hint_frames_are_complete_and_stable_at_compact_and_wide_boundaries() 
                     "missing {binding} at {width}: {footer}"
                 );
             }
-            assert_eq!(footer.replace("  ", " ").replace(" · ", " "), "j/↓: ↓pane k/↑: ↑pane h/←: ↑tab l/→: ↓tab Tab: ↓ws Shift+Tab: ↑ws Enter: focus Esc: exit ?: keys a: agent");
+            assert_eq!(footer.replace("  ", " ").replace(" · ", " "), "j/↓: ↓pane k/↑: ↑pane h/←: ↑tab l/→: ↓tab Tab: ↓ws Shift+Tab: ↑ws Enter: focus Esc: exit ?: keys a: agents");
             assert!(
                 first
                     .iter()
@@ -278,19 +278,29 @@ fn footer_keys_precede_actions_for_custom_bindings_in_every_context() {
     assert!(errors.is_empty(), "{errors:?}");
     state.keymap = map;
     for (context, expected) in [
-        (Context::Select, "J/↓: ↓pane K/↑: ↑pane H/←: ↑tab L/→: ↓tab N: ↓ws P: ↑ws Enter: focus Esc: exit ?: keys a: agent"),
+        (Context::Select, "J/↓: ↓pane K/↑: ↑pane H/←: ↑tab L/→: ↓tab N: ↓ws P: ↑ws Enter: focus Esc: exit ?: keys a: agents"),
         (Context::Help, "J/↓: ↓move K/↑: ↑move Enter: run Esc: close keys"),
-        (Context::Themes, "J/↓: ↓theme K/↑: ↑theme Space: table Enter: save Esc: cancel"),
+        (Context::Themes, "J/↓: ↓theme K/↑: ↑theme Space: preview Enter: save Esc: cancel"),
     ] {
         let actual = state.hints(context, 80, 3, false).join(" ")
             .split_whitespace().collect::<Vec<_>>().join(" ").replace("/ ", "/");
         assert_eq!(actual.replace(" · ", " "), expected, "{context:?}");
     }
+}
+
+#[test]
+fn themes_preview_footer_returns_to_list_at_minimum_width() {
+    use crate::keymap::Context;
+    let mut state = super::test_support::ui();
     state.theme_table_preview = true;
-    assert!(state
-        .hints(Context::Themes, 240, 3, false)
-        .join(" ")
-        .contains("Space: list"));
+    let hints = state.hints(Context::Themes, 80, 3, false);
+    assert!(
+        hints
+            .iter()
+            .any(|line| line.contains("Space: back to list")),
+        "{hints:?}"
+    );
+    assert!(hints.iter().any(|line| line.contains("Esc: cancel")));
 }
 
 #[test]

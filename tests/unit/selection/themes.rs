@@ -239,7 +239,7 @@ fn theme_space_switches_between_list_and_real_filtered_table_without_moving_pane
         list.contains("Auto (Herdr)") && !list.contains("Agent/Pane Name"),
         "{list}"
     );
-    assert_complete_theme_footer(&state, &list, 80, 15, "table");
+    assert_complete_theme_footer(&state, &list, 80, 15, "preview");
     state.key(Key::Char(' '));
     for key in [Key::Down, Key::Char('j'), Key::Up, Key::Char('k')] {
         state.key(key);
@@ -268,7 +268,7 @@ fn theme_space_switches_between_list_and_real_filtered_table_without_moving_pane
             "{frame}"
         );
         assert!(frame.contains("\x1b[38;2;241;250;140mworking"), "{frame}");
-        assert_complete_theme_footer(&state, &frame, width, height, "list");
+        assert_complete_theme_footer(&state, &frame, width, height, "back to list");
     }
     state.key(Key::Char(' '));
     assert!(!state.terminal_frame(80, 15).contains("Agent/Pane Name"));
@@ -292,7 +292,7 @@ fn theme_table_preview_handles_empty_filter_wrap_and_failed_save() {
     assert_eq!(state.theme_cursor, 18);
     let empty = state.terminal_frame(80, 15);
     assert!(empty.contains("No matching panes"), "{empty}");
-    assert_complete_theme_footer(&state, &empty, 80, 15, "list");
+    assert_complete_theme_footer(&state, &empty, 80, 15, "back to list");
     for _ in 0..crate::theme::NAMES.len() {
         state.key(Key::Char('j'));
     }
@@ -303,11 +303,11 @@ fn theme_table_preview_handles_empty_filter_wrap_and_failed_save() {
     assert_eq!(state.mode, Mode::Themes);
     let failed = state.terminal_frame(80, 15);
     assert!(failed.contains("not saved"), "{failed}");
-    assert_complete_theme_footer(&state, &failed, 80, 15, "list");
+    assert_complete_theme_footer(&state, &failed, 80, 15, "back to list");
     state.key(Key::Char(' '));
     state.key(Key::Enter);
     let failed_list = state.terminal_frame(80, 15);
-    assert_complete_theme_footer(&state, &failed_list, 80, 15, "table");
+    assert_complete_theme_footer(&state, &failed_list, 80, 15, "preview");
 }
 
 fn assert_complete_theme_footer(
@@ -331,8 +331,9 @@ fn assert_complete_theme_footer(
                 .next()
                 .unwrap()
         })
+        .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" · ")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

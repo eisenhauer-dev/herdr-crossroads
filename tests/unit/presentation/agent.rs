@@ -252,6 +252,80 @@ fn agent_card_status_colors_and_full_width_selection_follow_every_theme() {
 }
 
 #[test]
+fn agent_filtered_badge_uses_the_status_fill_and_restores_theme_colors() {
+    use crate::presentation::sgr_fg;
+    use ratatui::style::Color;
+
+    let mut state = ui();
+    state.set_table_view(TableView::Agent);
+    state.popup_size = Some((80, 15));
+    for index in 0..crate::theme::NAMES.len() {
+        state.theme_index = index;
+        for (key, status) in [
+            ('b', "blocked"),
+            ('i', "idle"),
+            ('d', "done"),
+            ('w', "working"),
+            ('u', "unknown"),
+        ] {
+            state.key(Key::Char(key));
+            let theme = state.theme();
+            let color = state.status_colors.themed(status, theme);
+            for editing in [false, true] {
+                if editing {
+                    state.key(Key::Char('f'));
+                }
+                let frame = state.terminal_frame(80, 15);
+                let line = frame.split("\r\n").next().unwrap();
+                let badge = format!("MODE: AGENTS [{status}]");
+                let reset = sgr_fg(theme.text);
+                if let Color::Rgb(r, g, b) = color {
+                    let fill = format!("\x1b[48;2;{r};{g};{b}m");
+                    let Color::Rgb(r, g, b) = theme.background else {
+                        panic!("expected RGB panel");
+                    };
+                    let panel = format!("\x1b[48;2;{r};{g};{b}m");
+                    assert!(
+                        [0, 255].into_iter().any(|value| {
+                            let text = sgr_fg(Color::Rgb(value, value, value));
+                            line.contains(&format!("{fill}{text}{badge}{reset}{panel}"))
+                        }),
+                        "{line:?}"
+                    );
+                } else {
+                    let color = sgr_fg(color);
+                    assert!(
+                        line.contains(&format!("{color}\x1b[7m{badge}\x1b[27m{reset}")),
+                        "{line:?}"
+                    );
+                }
+            }
+            state.key(Key::Esc);
+        }
+        state.key(Key::Char('a'));
+        assert!(state.layout(80, 15, true)[0].ends_with("\x1b[7mMODE: AGENTS [all]\x1b[27m"));
+    }
+}
+
+#[test]
+fn agent_badge_nord_unknown_has_light_text_on_its_dark_status_fill() {
+    let mut state = ui();
+    state.theme_index = crate::theme::NAMES
+        .iter()
+        .position(|&name| name == "nord")
+        .unwrap();
+    state.set_table_view(TableView::Agent);
+    state.key(Key::Char('u'));
+    let lines = state.layout(80, 15, true);
+    assert!(
+        lines[0].ends_with(
+            "\x1b[48;2;76;86;106m\x1b[38;2;255;255;255mMODE: AGENTS [unknown]\x1b[38;2;236;239;244m\x1b[48;2;46;52;64m"
+        ),
+        "{:?}", lines[0]
+    );
+}
+
+#[test]
 fn agent_variable_card_viewport_wheel_and_preview_preserve_selection_and_origin() {
     let rows = (0..12)
         .map(|i| {
@@ -312,7 +386,17 @@ fn agent_variable_card_viewport_wheel_and_preview_preserve_selection_and_origin(
     }
     assert!(state.viewport_start.get() > start);
     assert_eq!(state.viewport_start.get(), state.mouse.borrow().scroll_max);
-    state.key(Key::Down);
+    let scrolled = state.layout(80, 15, true);
+    assert!(!scrolled.iter().any(|line| line.contains("Titel: Task 2")));
+    for key in [Key::Char('h'), Key::Left, Key::BackTab] {
+        state.key(key);
+        assert_eq!(state.selected, selected);
+        assert_eq!(state.layout(80, 15, true), scrolled, "{key:?}");
+    }
+    let (map, errors) = crate::keymap::Keymap::parse(r#"{"agent":{"next_row":["h","Down"]}}"#);
+    assert!(errors.is_empty(), "{errors:?}");
+    state.keymap = map;
+    state.key(Key::Char('h'));
     let frame = state.layout(80, 15, true).join("\n");
     assert!(frame.contains("Titel: Task 3"), "{frame}");
     state.key(Key::Char('t'));
@@ -328,4 +412,61 @@ fn agent_variable_card_viewport_wheel_and_preview_preserve_selection_and_origin(
         .layout(80, 15, true)
         .join("\n")
         .contains("Agent/Pane Name"));
+}
+
+#[test]
+fn agent_unbound_key_preserves_notice_and_bottom_wheel_viewport() {
+    for error in [true, false] {
+        let rows = (0..6)
+            .map(|i| {
+                let mut row = ui().rows.remove(0);
+                row.id = format!("card-{i}");
+                row.agent = format!("Agent {i}");
+                row.agent_metadata = Default::default();
+                row
+            })
+            .collect();
+        let mut state = crate::selection::Ui::with_theme_choice(rows, "catppuccin", None);
+        state.set_table_view(TableView::Agent);
+        state.popup_size = Some((80, 16));
+        let notice = "Using the fallback theme";
+        if error {
+            state.theme_error = Some(notice.into());
+        } else {
+            state.auto_toast = Some(notice.into());
+        }
+        for _ in 0..state.rows.len() {
+            state.layout(80, 16, true);
+            state.key(Key::Mouse(Mouse {
+                button: MouseButton::WheelDown,
+                x: 5,
+                y: 4,
+            }));
+        }
+        let before = state.layout(80, 16, true);
+        let bottom = state.viewport_start.get();
+        let selected = state.selected.clone();
+        assert!(bottom > 0 && bottom == state.mouse.borrow().scroll_max);
+        assert!(!state.follow_selection);
+        assert!(before.iter().any(|line| line.contains(notice)));
+        assert!(!before.iter().any(|line| line.contains("Agent 0")));
+
+        state.key(Key::Char('h'));
+        let after = state.layout(80, 16, true);
+        assert_eq!(
+            (state.viewport_start.get(), state.theme_notice()),
+            (bottom, Some(notice))
+        );
+        assert_eq!(after, before);
+        assert_eq!(state.selected, selected);
+        assert!(!state.follow_selection);
+
+        let (map, errors) = crate::keymap::Keymap::parse(r#"{"agent":{"next_row":["h"]}}"#);
+        assert!(errors.is_empty(), "{errors:?}");
+        state.keymap = map;
+        state.key(Key::Char('h'));
+        assert_eq!(state.selected.as_deref(), Some("card-1"));
+        assert_eq!(state.theme_notice(), None);
+        assert!(state.follow_selection);
+    }
 }

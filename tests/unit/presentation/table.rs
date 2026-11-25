@@ -21,7 +21,7 @@ fn long_empty_preview_search_hint_wraps_and_centers_the_complete_block() {
     state.key(Key::Char(' '));
     state.mode = Mode::Search;
     state.search_return = Mode::Themes;
-    let hint = "Enter/Esc, then Backspace: table, then Backspace/B: reset search · Space/S: select";
+    let hint = "Enter/Esc, then Backspace: cancel, then Backspace/B: reset search · Space/S: panes";
     for width in [80, 150, 80] {
         let frame = state.terminal_frame(width, 15);
         let lines: Vec<_> = frame.split("\r\n").map(super::without_sgr).collect();
@@ -99,14 +99,14 @@ fn empty_agent_preview_hints_return_to_table_before_dispatching_bindings() {
     state.key(Key::Char(' '));
     let preview = state.frame_width(150);
     assert!(
-        preview.contains("X: table, then r: reset search"),
+        preview.contains("X: cancel, then r: reset search"),
         "{preview}"
     );
     state.mode = Mode::Search;
     state.search_return = Mode::Themes;
     let search = state.frame_width(150);
     assert!(
-        search.contains("Enter/Esc, then X: table, then r: reset search"),
+        search.contains("Enter/Esc, then X: cancel, then r: reset search"),
         "{search}"
     );
 }
@@ -219,7 +219,7 @@ fn empty_tables_center_messages_and_effective_hints_without_pane_hits() {
                         "{frame}"
                     );
                     assert!(
-                        hint.contains(if agent { "S: select" } else { "A: agent" }),
+                        hint.contains(if agent { "S: panes" } else { "A: agents" }),
                         "{frame}"
                     );
                     assert_eq!(hint.contains("R: reset search"), !absent, "{frame}");
@@ -940,8 +940,8 @@ fn compact_pipe_is_dim_only_between_unstyled_spaces() {
     assert_eq!(
         filtered.lines().next().unwrap(),
         format!(
-            "  Search: Claude{}\x1b[7mMODE: SELECT\x1b[27m",
-            " ".repeat(30)
+            "  Search: Claude{}\x1b[7mMODE: PANES\x1b[27m",
+            " ".repeat(31)
         )
     );
     assert!(
@@ -1859,8 +1859,8 @@ fn table_block_uses_nearly_full_width_without_moving_chrome() {
         assert_eq!(
             lines[0],
             format!(
-                "  Search: f to search{}\x1b[7mMODE: SELECT\x1b[27m",
-                " ".repeat(width - 35)
+                "  Search: f to search{}\x1b[7mMODE: PANES\x1b[27m",
+                " ".repeat(width - 34)
             )
         );
         assert!(

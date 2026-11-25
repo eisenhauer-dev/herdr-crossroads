@@ -27,4 +27,11 @@ Only the five keys in the table are accepted. Values must be strings in `#RRGGBB
 
 Invalid JSONC, unknown keys, invalid colors, duplicate fields, or read errors open the [common configuration error page](keymaps.md#conflicts-and-error-page) rather than aborting or silently using defaults. It collects all independently detectable startup errors across keymaps, theme, and status colors. All recoverable status fields, including duplicate occurrences, are checked; unreadable or unparseable files contribute only IO or syntax diagnostics. The linked page defines source rows, clipping, scrolling, fixed close-without-focus controls, and popup-size diagnostics.
 
-These configurable colors apply only to the Status column text in wide layouts and to the status text following ` | ` in Agent/Pane Name in compact layouts. Search matches in workspace, tab, and agent/pane names are underlined in the theme accent (Mocha keeps its previous `#b4befe` accent). Mocha's ordinary text and panel use `#cdd6f4` and `#181825` respectively; `terminal` alone inherits the terminal's current default text and background colors. Rows without an agent have no inline status.
+These configurable colors apply to the Status column text in wide Panes layouts,
+to the inline status text after ` | ` in compact Panes layouts and on agent cards,
+and to the Agents mode badge background when a status filter is active.
+`MODE: AGENTS [all]` uses the neutral badge colors. Search matches in workspace, tab,
+and agent/pane names are underlined in the theme accent (Mocha keeps its previous
+`#b4befe` accent). Mocha's ordinary text and panel use `#cdd6f4` and `#181825`
+respectively; `terminal` alone inherits the terminal's current default text and
+background colors. Panes rows without an agent have no inline status.

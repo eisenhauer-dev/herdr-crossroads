@@ -9,9 +9,9 @@ sys.dont_write_bytecode = True
 from pty_keymaps import Popup
 from pty_render import screen
 
-DEFAULT_SELECT = "j/↓: ↓pane · k/↑: ↑pane · h/←: ↑tab · l/→: ↓tab · Tab: ↓ws · Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · a: agent"
+DEFAULT_SELECT = "j/↓: ↓pane · k/↑: ↑pane · h/←: ↑tab · l/→: ↓tab · Tab: ↓ws · Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · a: agents"
 DEFAULT_HELP = "j/↓: ↓move · k/↑: ↑move · Enter: run · Esc: close keys"
-DEFAULT_THEMES = "j/↓: ↓theme · k/↑: ↑theme · Space: table · Enter: save · Esc: cancel"
+DEFAULT_THEMES = "j/↓: ↓theme · k/↑: ↑theme · Space: preview · Enter: save · Esc: cancel"
 
 
 def normalized(lines):
@@ -56,7 +56,7 @@ def main(binary):
                         assert popup.send(b"r") == lines, "default repaint changed without a state change"
                         for key, expected, rows in [(b"?", DEFAULT_HELP, 1),
                                                     (b"t", DEFAULT_THEMES, 2),
-                                                    (b" ", DEFAULT_THEMES.replace("Space: table", "Space: list"), 2)]:
+                                                    (b" ", DEFAULT_THEMES.replace("Space: preview", "Space: back to list"), 2)]:
                             context_lines = popup.send(key)
                             assert normalized(context_lines[-rows:]) == expected, (width, context_lines)
                             assert not select.select([popup.master], [], [], 2.15)[0], "default context hints must stay stable"
@@ -84,18 +84,19 @@ def main(binary):
             previous_aliases = ["K", "Up"]
             config = {"select": {"next_row": aliases, "previous_row": previous_aliases, "open_search": ["s"]},
                       "help": {"next_category": aliases, "previous_category": previous_aliases, "open_search": ["s"]},
-                      "themes": {"next_theme": aliases, "previous_theme": previous_aliases}}
+                      "themes": {"next_theme": aliases, "previous_theme": previous_aliases, "toggle_preview": ["v"]}}
             for context, open_key, final_hint in [("select", None, "?: keys"), ("help", b"?", "close keys"), ("themes", b"t", "Esc: cancel"), ("preview", b"t", "Esc: cancel")]:
                 popup = Popup(binary, directory, config)
                 lines = check_frame(popup.initial, 80)
                 if open_key:
                     lines = popup.send(open_key)
                 if context in ["themes", "preview"]:
-                    assert lines[0].startswith("  Themes · selected:") and "Space: table" in normalized(lines[-2:]), lines
+                    assert lines[0].startswith("  Themes · selected:") and "v: preview" in normalized(lines[-2:]), lines
                     assert not any("Agent/Pane Name" in line for line in lines), lines
                 if context == "preview":
-                    lines = popup.send(b" ")
-                    assert lines[0].startswith("  Themes · saved:") and "Space: list" in normalized(lines[-2:]), lines
+                    pending = popup.send(b"/")
+                    lines = popup.send(b"v")
+                    assert lines[0].startswith("  Themes · saved:") and "v: back to list" in normalized(lines[-2:]), lines
                     assert any("Agent/Pane Name" in line for line in lines), lines
                     assert any("Claude" in line and "working" in line for line in lines), lines
                 rows = 2 if context in ["select", "themes", "preview"] else 1
@@ -107,6 +108,9 @@ def main(binary):
                 for unit in observed.split(" · "):
                     assert any(unit in line for line in lines[-rows:]), (context, unit, lines)
                 assert not select.select([popup.master], [], [], 2.15)[0], "valid two-key hints must remain stable"
+                if context == "preview":
+                    assert popup.send(b"v") == pending, "return to list changed the pending theme"
+                    assert not (directory / "theme.jsonc").exists(), "preview toggle saved a theme"
                 if context != "select":
                     popup.send(b"q" if context == "help" else b"\x1b")
                 popup.finish(b"q")

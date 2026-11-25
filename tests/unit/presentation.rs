@@ -55,7 +55,7 @@ fn footers_omit_opening_actions_but_preserve_full_keys_and_search_controls() {
         assert_eq!(state.mode, Mode::Search);
         assert!(state
             .frame_width(240)
-            .contains("Enter/Esc: select  Backspace: erase"));
+            .contains("Enter/Esc: panes  Backspace: erase"));
         state.key(Key::Char('x'));
         state.key(Key::Enter);
         state.key(reset);
@@ -143,7 +143,33 @@ fn all_status_defaults_and_partial_override_are_read_once() {
         );
         assert!(!rendered.contains("\x1b[38;2;255;255;255m"), "{rendered}");
     }
+    state.key(Key::Char('a'));
+    state.key(Key::Char('w'));
+    let frame = state.terminal_frame(80, 15);
+    assert!(frame.contains("\x1b[38;2;18;58;188mworking"), "{frame}");
+    std::fs::write(&path, r##"{"working":"#181825"}"##).unwrap();
+    state.status_colors = StatusColors::load(Some(&dir)).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
+    for (theme, reset) in [
+        ("catppuccin", "\x1b[38;2;205;214;244m\x1b[48;2;24;24;37m"),
+        ("terminal", "\x1b[39m\x1b[49m"),
+    ] {
+        state.theme_index = crate::theme::NAMES
+            .iter()
+            .position(|&name| name == theme)
+            .unwrap();
+        let line = &state.layout(80, 15, true)[0];
+        assert!(
+            line.ends_with(&format!(
+                "\x1b[48;2;24;24;37m\x1b[38;2;255;255;255mMODE: AGENTS [working]{reset}"
+            )),
+            "{line:?}"
+        );
+    }
+    assert!(
+        frame.contains("\x1b[48;2;18;58;188m\x1b[38;2;255;255;255mMODE: AGENTS [working]"),
+        "{frame}"
+    );
 }
 
 #[test]
@@ -154,8 +180,8 @@ fn search_hint_appears_in_navigation_with_empty_query_not_input() {
             state.terminal_frame(width, 8).split("\r\n").next(),
             Some(
                 format!(
-                    "  Search: f to search{}\x1b[7mMODE: SELECT\x1b[27m",
-                    " ".repeat(width - 35)
+                    "  Search: f to search{}\x1b[7mMODE: PANES\x1b[27m",
+                    " ".repeat(width - 34)
                 )
                 .as_str()
             )
@@ -164,7 +190,7 @@ fn search_hint_appears_in_navigation_with_empty_query_not_input() {
     state.key(Key::Char('f'));
     assert_eq!(
         state.terminal_frame(120, 8).split("\r\n").next(),
-        Some(format!("  Search: {}\x1b[7mMODE: SELECT\x1b[27m", " ".repeat(96)).as_str())
+        Some(format!("  Search: {}\x1b[7mMODE: PANES\x1b[27m", " ".repeat(97)).as_str())
     );
     for c in "codex".chars() {
         state.key(Key::Char(c));
@@ -173,8 +199,8 @@ fn search_hint_appears_in_navigation_with_empty_query_not_input() {
         state.terminal_frame(120, 8).split("\r\n").next(),
         Some(
             format!(
-                "  Search: codex{}\x1b[7mMODE: SELECT\x1b[27m",
-                " ".repeat(91)
+                "  Search: codex{}\x1b[7mMODE: PANES\x1b[27m",
+                " ".repeat(92)
             )
             .as_str()
         )
@@ -184,8 +210,8 @@ fn search_hint_appears_in_navigation_with_empty_query_not_input() {
         state.terminal_frame(120, 8).split("\r\n").next(),
         Some(
             format!(
-                "  Search: codex{}\x1b[7mMODE: SELECT\x1b[27m",
-                " ".repeat(91)
+                "  Search: codex{}\x1b[7mMODE: PANES\x1b[27m",
+                " ".repeat(92)
             )
             .as_str()
         )
@@ -195,8 +221,8 @@ fn search_hint_appears_in_navigation_with_empty_query_not_input() {
         state.terminal_frame(120, 8).split("\r\n").next(),
         Some(
             format!(
-                "  Search: f to search{}\x1b[7mMODE: SELECT\x1b[27m",
-                " ".repeat(85)
+                "  Search: f to search{}\x1b[7mMODE: PANES\x1b[27m",
+                " ".repeat(86)
             )
             .as_str()
         )
@@ -252,7 +278,7 @@ fn hint_actions_and_literal_slash_are_unambiguous_without_identity_changes() {
     assert!(state
         .hints(Context::Themes, 240, 3, false)
         .join(" ")
-        .contains("'/': table"));
+        .contains("'/': preview"));
     state.key(Key::Char('?'));
     let help = state.frame_width(240);
     assert!(
@@ -962,8 +988,8 @@ fn terminal_footer_stays_on_bottom_row_for_short_content() {
 fn mode_badge_reserves_query_width_and_reports_theme_table_preview_and_help_search() {
     for (width, height) in [(80, 15), (142, 30), (240, 40)] {
         for (mode, search_return, badge, preview) in [
-            (Mode::Select, Mode::Select, "MODE: SELECT", false),
-            (Mode::Search, Mode::Select, "MODE: SELECT", false),
+            (Mode::Select, Mode::Select, "MODE: PANES", false),
+            (Mode::Search, Mode::Select, "MODE: PANES", false),
             (Mode::Search, Mode::Themes, "MODE: THEMES", false),
             (Mode::Search, Mode::Themes, "MODE: THEMES", true),
             (Mode::Help, Mode::Select, "MODE: HELP", false),
@@ -1023,8 +1049,8 @@ fn theme_table_search_row_labels_current_mode_themes() {
 fn search_query_overflow_keeps_latest_whole_graphemes_and_full_filter() {
     for width in [60, 80, 142, 240] {
         for (mode, search_return, preview, badge) in [
-            (Mode::Select, Mode::Select, false, "MODE: SELECT"),
-            (Mode::Search, Mode::Select, false, "MODE: SELECT"),
+            (Mode::Select, Mode::Select, false, "MODE: PANES"),
+            (Mode::Search, Mode::Select, false, "MODE: PANES"),
             (Mode::Search, Mode::Themes, true, "MODE: THEMES"),
             (Mode::Help, Mode::Select, false, "MODE: HELP"),
             (Mode::Help, Mode::Themes, false, "MODE: HELP"),

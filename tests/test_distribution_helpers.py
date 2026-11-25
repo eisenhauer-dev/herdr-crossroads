@@ -464,18 +464,18 @@ class DistributionHelpers(unittest.TestCase):
 
     def test_current_cells_replace_old_query_and_rows(self):
         screen = Screen(rows=20, cols=80)
-        screen.feed(b"\x1b[2J\x1b[2;5HSearch: f to search       MODE: SELECT\x1b[4;5HOrigin\x1b[5;5HArrival")
+        screen.feed(b"\x1b[2J\x1b[2;5HSearch: f to search       MODE: PANES\x1b[4;5HOrigin\x1b[5;5HArrival")
         self.assertIn("Origin", screen.popup_view())
         # Feed an incomplete CSI: no historical row can survive the erase.
         screen.feed(b"\x1b[2")
-        screen.feed(b"J\x1b[2;5HSearch: Arrival           MODE: SELECT\x1b[4;5HArrival")
+        screen.feed(b"J\x1b[2;5HSearch: Arrival           MODE: PANES\x1b[4;5HArrival")
         self.assertNotIn("Origin", screen.popup_view())
         self.assertEqual(screen.popup_view().count("Arrival"), 2)
         screen.feed(b"\x1b[2;37HHELP\x1b[0K")
         self.assertRegex(screen.text(), r"Search: Arrival\s+MODE: HELP")
         self.assertEqual(screen.popup_view(), "")
-        screen.feed(b"\x1b[2;37HSELECT\x1b[0K")
-        self.assertRegex(screen.popup_view(), r"Search: Arrival\s+MODE: SELECT")
+        screen.feed(b"\x1b[2;37HPANES\x1b[0K")
+        self.assertRegex(screen.popup_view(), r"Search: Arrival\s+MODE: PANES")
         # Underlying host labels are not popup rows.
         screen.feed(b"\x1b[20;1HOrigin")
         self.assertIn("Origin", screen.text())

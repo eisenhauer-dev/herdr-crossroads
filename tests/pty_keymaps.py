@@ -271,19 +271,19 @@ def mouse_cases(binary, directory):
             lines, _ = screen(popup.initial, 120, 30)
             # A visible search bar activates editing, not just an inert highlight.
             lines = popup.send(mouse_report(*point(lines, "Search:")), expected=lambda raw: searching(raw, ""))
-            assert lines[0].endswith("MODE: SELECT") and "Backspace: erase" in lines[-1], lines
+            assert lines[0].endswith("MODE: PANES") and "Backspace: erase" in lines[-1], lines
             lines = popup.send(b"pane", expected=lambda raw: searching(raw, "pane", selected="pane 3"))
             for button, selected in [(64, "pane 3"), (65, "pane 3"), (65, "pane 3"), (64, "pane 3")]:
                 lines = popup.send(mouse_report(5, 5, button=button),
                                    expected=lambda raw, selected=selected: searching(raw, "pane", selected=selected))
             lines = popup.send(b"\x7f" * 4, expected=lambda raw: searching(raw, ""))
             lines = popup.send(b"codex", expected=lambda raw: searching(raw, "codex"))
-            lines = popup.send(mouse_report(*point(lines, "Enter/Esc: select")), expected=lambda raw: selecting(raw, "codex"))
-            assert lines[0].endswith("MODE: SELECT"), lines
+            lines = popup.send(mouse_report(*point(lines, "Enter/Esc: panes")), expected=lambda raw: selecting(raw, "codex"))
+            assert lines[0].endswith("MODE: PANES"), lines
             # Help remains reachable from the footer; search and execute Reset Search
             # in its actual caller, without synthesizing remapped keyboard keys.
-            lines = popup.send(mouse_report(*point(lines, "?: keys")), expected=lambda raw: "Keys — Select" in screen(raw, 120, 30)[0][1])
-            assert "Keys — Select" in lines[1], lines
+            lines = popup.send(mouse_report(*point(lines, "?: keys")), expected=lambda raw: "Keys — Panes" in screen(raw, 120, 30)[0][1])
+            assert "Keys — Panes" in lines[1], lines
             lines = popup.send(mouse_report(*point(lines, "Search:")), expected=lambda raw: searching(raw, "", "Help"))
             lines = popup.send(b"pane", expected=lambda raw: searching(raw, "pane", "Help", "next pane"))
             for button, selected in [(64, "next pane"), (65, "next pane"), (65, "next pane"), (64, "next pane")]:
@@ -294,7 +294,7 @@ def mouse_cases(binary, directory):
             lines = popup.send(mouse_report(*point(lines, "Enter/Esc: return to keys")), expected=lambda raw: "Enter: run" in screen(raw, 120, 30)[0][-1])
             at = point(lines, "choose theme", start=3)
             lines = popup.send(mouse_report(*at, button=35), expected=lambda raw: any(line.startswith("  >") and "choose theme" in line for line in screen(raw, 120, 30)[0]))
-            assert "Keys — Select" in lines[1] and any(line.startswith("  >") and "choose theme" in line for line in lines), lines
+            assert "Keys — Panes" in lines[1] and any(line.startswith("  >") and "choose theme" in line for line in lines), lines
             lines = popup.send(mouse_report(*at), expected=lambda raw: True)
             assert lines[0].startswith("  Themes"), lines
             lines = popup.send(mouse_report(*point(lines, "keys")), expected=lambda raw: True)
@@ -304,7 +304,7 @@ def mouse_cases(binary, directory):
             assert "Keys — Themes" in lines[1], lines
             lines = popup.send(mouse_report(*at), expected=lambda raw: True)
             assert "preview: catppuccin" in lines[0], lines
-            lines = popup.send(mouse_report(*point(lines, "Space: table")), expected=lambda raw: True)
+            lines = popup.send(mouse_report(*point(lines, "Space: preview")), expected=lambda raw: True)
             assert any("Agent/Pane Name" in line for line in lines), lines
             lines = popup.send(mouse_report(*point(lines, "Search:")), expected=lambda raw: searching(raw, "codex", "Themes"))
             assert "Enter/Esc: preview" in lines[-1], lines
@@ -314,14 +314,14 @@ def mouse_cases(binary, directory):
                 lines = popup.send(mouse_report(5, 5, button=button),
                                    expected=lambda raw, selected=selected: searching(raw, "pane", "Themes", selected))
             lines = popup.send(b"\x7f" * 4 + b"codex", expected=lambda raw: searching(raw, "codex", "Themes", "codex"))
-            lines = popup.send(b"\r", expected=lambda raw: "Space: list" in "\n".join(screen(raw, 120, 30)[0][-2:]))
+            lines = popup.send(b"\r", expected=lambda raw: "Space: back to list" in "\n".join(screen(raw, 120, 30)[0][-2:]))
             assert any("Agent/Pane Name" in line for line in lines), lines
-            lines = popup.send(mouse_report(*point(lines, "Space: list")), expected=lambda raw: True)
+            lines = popup.send(mouse_report(*point(lines, "Space: back to list")), expected=lambda raw: True)
             at = point(lines, "terminal", start=1)
             lines = popup.send(mouse_report(*at, button=35), expected=lambda raw: "preview: terminal" in screen(raw, 120, 30)[0][0])
             assert not (directory / "theme.jsonc").exists(), "hover must not save"
             lines = popup.send(mouse_report(*at), expected=lambda raw: selecting(raw, "codex"))
-            assert lines[0].endswith("MODE: SELECT"), lines
+            assert lines[0].endswith("MODE: PANES"), lines
             assert json.loads((directory / "theme.jsonc").read_text())["theme"] == "terminal"
             # Keyboard Help Enter follows the same origin/action path.
             lines = popup.send(b"?", expected=lambda raw: True)
@@ -689,7 +689,12 @@ def agent_cases(binary, directory):
                 lines = popup.send(agent, expected=table("Agent", selected="Claude"))
                 assert sum(line.startswith(("  >", "    ")) and any(name in line for name in ("Claude", "codex")) for line in lines) == 2, lines
                 assert not any("pane 3" in line or "pane 4" in line for line in lines), lines
-                assert f"{select_key.decode()}: select" in "\n".join(lines[-3:]), lines
+                footer = "\n".join(lines[-3:])
+                assert f"{select_key.decode()}: panes" in footer, lines
+                assert ("b/I/d/w/u/a: Filter" if remapped else "b/i/d/w/u/a: Filter") in footer, lines
+                assert not any(hint in footer for hint in ("↑tab", "↓tab", "↓ws", "↑ws")), lines
+                for jump in (b"h", b"l", b"\x1b[D", b"\x1b[C", b"\t", b"\x1b[Z"):
+                    assert popup.send(jump, expected=table("Agent")) == lines, jump
                 idle = b"I" if remapped else b"i"
                 lines = popup.send(idle, expected=table("Agent", selected="codex", status="idle"))
                 assert not any("Claude" in line for line in lines), lines
@@ -720,9 +725,11 @@ def agent_cases(binary, directory):
                 popup.send(b"cdx", expected=table("Select", "cdx", "codex", True))
                 popup.send(b"\r", expected=table("Select", "cdx", "codex"))
                 before = popup.send(agent, expected=table("Agent", "cdx", "codex"))
-                popup.send(b"?", expected=lambda raw: "Keys — Agent" in screen(raw, 120, 30)[0][1])
+                help_lines = popup.send(b"?", expected=lambda raw: "Keys — Agents" in screen(raw, 120, 30)[0][1])
+                assert not any(block in "\n".join(help_lines) for block in
+                               ("next tab", "previous tab", "next workspace", "previous workspace")), help_lines
                 popup.send(b"f")
-                lines = popup.send(b"show all panes", expected=lambda raw: "show all panes" in "\n".join(screen(raw, 120, 30)[0][3:-2]))
+                lines = popup.send(b"switch to Panes", expected=lambda raw: "switch to Panes" in "\n".join(screen(raw, 120, 30)[0][3:-2]))
                 assert ("S/V" if remapped else "s") in "\n".join(lines[3:-2]), lines
                 popup.send(b"\r")
                 popup.send(b"\r", expected=table("Select", "cdx", "codex"))
@@ -801,10 +808,10 @@ def agent_reconnect_case(binary, directory):
         popup.send(b"s", expected=lambda raw: "Agent/Pane Name" in raw)
         update.set()
         raw = read_frame(popup.output, expected=lambda raw: any("Claude" in line and "blocked" in line for line in screen(raw, 120, 30)[0]))
-        assert "MODE: SELECT" in raw, raw
+        assert "MODE: PANES" in raw, raw
         lines, _ = screen(raw, 120, 30)
         assert next(i for i, line in enumerate(lines) if "Claude" in line) < next(i for i, line in enumerate(lines) if "Aider" in line), lines
-        lines = popup.send(b"a", expected=lambda raw: "MODE: AGENT" in raw)
+        lines = popup.send(b"a", expected=lambda raw: "MODE: AGENTS" in raw)
         assert next(i for i, line in enumerate(lines) if "Aider" in line) < next(i for i, line in enumerate(lines) if "Claude" in line), lines
         assert any(line.startswith("  >") and "Claude" in line for line in lines), lines
         # The new snapshot removes codex and detects an agent on an existing
@@ -876,7 +883,7 @@ def binding_policy_cases(binary, directory):
                 assert lines[0] == expected_search_row(160, f"{label} to search", "Select"), lines
                 lines = popup.send(b"?")
                 assert lines[0] == expected_search_row(160, f"{label} to search", "Help"), lines
-                assert lines[1] == "  Keys — Select", lines
+                assert lines[1] == "  Keys — Panes", lines
                 assert any(line.split() == [label, "search"] for line in lines), lines
                 popup.send(keys[0].encode())
                 lines = popup.send(label.encode())

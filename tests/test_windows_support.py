@@ -160,7 +160,7 @@ class ConsoleTableTests(unittest.TestCase):
         self.assertEqual(actual["panes"], ())
         for row, replacement in ((5, "  > Same       Same       Claude"),
                                  (5, "  > Same".ljust(lines[2].index("Agent/Pane Name")) + "Claude"),
-                                 (14, ""), (15, ""), (15, "  R: reset search · A: agent")):
+                                 (14, ""), (15, ""), (15, "  R: reset search · A: agents")):
             stale = lines.copy()
             stale[row] = replacement
             with self.subTest(row=row, replacement=replacement):
@@ -170,11 +170,11 @@ class ConsoleTableTests(unittest.TestCase):
 
     def test_agent_cards_wait_for_current_filter_query_selection_and_complete_location(self):
         def paint(status="idle", query="codex", selected="codex", names=("codex",), location=True, details=()):
-            rows = [f"  Search: {query}    MODE: AGENT [{status}]", "  ────────"]
+            rows = [f"  Search: {query}    MODE: AGENTS [{status}]", "  ────────"]
             for name in names:
                 rows += [f"  {'> ' if name == selected else '  '}{name} | idle",
                          "    Same › Same › Pane" if location else "", ""]
-            rows += [*("    " + line for line in details), "  ────────", "  Enter/Esc: agent  Backspace: erase"]
+            rows += [*("    " + line for line in details), "  ────────", "  Enter/Esc: agents  Backspace: erase"]
             return ("\x1b[2J\x1b[H" + "\r\n".join(rows)
                     + "\x1b[1;16H\x1b[?25h").encode()
 
@@ -194,9 +194,9 @@ class ConsoleTableTests(unittest.TestCase):
         self.assertEqual(console.until_table(**{**expected, "details": details})["details"], details)
 
     def test_empty_agent_cards_have_no_selection_or_stale_panes(self):
-        raw = ("\x1b[2J\x1b[H  Search: f to search    MODE: AGENT [blocked]\r\n"
+        raw = ("\x1b[2J\x1b[H  Search: f to search    MODE: AGENTS [blocked]\r\n"
                "  ────────\r\n\r\n  ────────\r\n    No matching agent panes\r\n  ────────\r\n"
-               "  s: select\x1b[?25l").encode()
+               "  s: panes\x1b[?25l").encode()
         actual = self.console(raw).until_table(mode="Agent", query="f to search",
                                                selected=None, panes=(), status="blocked")
         self.assertEqual(actual["panes"], ())
@@ -293,7 +293,7 @@ class ConsoleTableTests(unittest.TestCase):
     def paint(self, *, mode="Select", query="f to search", panes=None, selected=0, capture=False):
         panes = self.panes if panes is None else panes
         left = f"  Search: {query}"
-        badge = "MODE: SELECT"
+        badge = "MODE: PANES"
         lines = [left + " " * (118 - len(left) - len(badge)) + badge,
                  "  " + "─" * 116,
                  f"    {'Workspace':12} {'Tab':8} {'Agent/Pane Name':24} Status",
@@ -301,7 +301,7 @@ class ConsoleTableTests(unittest.TestCase):
         lines.extend(f"  {'>' if index == selected else ' '} {'Same':12} {'Same':8} {name:24} working"
                      for index, name in enumerate(panes))
         lines.append("  " + "─" * 116)
-        lines.append("  Enter/Esc: select  Backspace: erase" if mode == "Search" else "  Esc: exit")
+        lines.append("  Enter/Esc: panes  Backspace: erase" if mode == "Search" else "  Esc: exit")
         cursor = f"\x1b[1;{11 + len(query)}H\x1b[?25h" if mode == "Search" else "\x1b[?25l"
         return (f"\x1b[?1003;1006{'h' if capture else 'l'}\x1b[H\x1b[2J" + "\r\n".join(lines) + cursor).encode()
 

@@ -160,8 +160,9 @@ See [installation options and safeguards](docs/installation.md) and
 #### 2. Set up the keybindings and check success
 
 Installation alone does not write host bindings. Current source setup explicitly
-opts in to adding `prefix+f` for **Select** and `prefix+a` for **Agent** to Herdr's
-user config. Both keys are checked before any config-content write; any conflict
+opts in to adding `prefix+f` for **Panes** and `prefix+a` for **Agents** to Herdr's
+user config. The setup helper still calls the launch entries **Select** and
+**Agent**. Both keys are checked before any config-content write; any conflict
 aborts the entire update. Correct bindings are retained; only missing ones are added.
 The Agent entry requires a rebuilt source binary and updated manifest; published
 0.3.1 binaries do not implement `--agent`.
@@ -200,7 +201,7 @@ herdr server reload-config
 ```
 
 Check `prefix+?` for the Crossroads bindings, then press `Ctrl+b`, then `f` for
-Select or `a` for Agent (or your configured prefix). If a binding is missing,
+Panes or `a` for Agents (or your configured prefix). If a binding is missing,
 verify the successful setup log's config path matches the running host before retrying.
 
 To open directly from a shell in your running Herdr session, use your platform's
@@ -221,11 +222,11 @@ herdr plugin pane open --plugin herdr-crossroads --entrypoint crossroads-windows
 The `crossroads` entrypoint is Linux/macOS-only; on Windows it fails with
 `platform_unsupported`. Use `crossroads-windows` instead.
 
-Source builds also provide direct **Agent** entrypoints: use `crossroads-agent`
+Source builds also provide direct **Agents** entrypoints: use `crossroads-agent`
 on Linux/macOS or `crossroads-agent-windows` on Windows in the commands above.
 These require a rebuilt binary and updated manifest; published 0.3.1 binaries
-do not implement `--agent`. No argument opens Select; `--agent` opens the existing
-Agent cards immediately, with the same opening-snapshot membership and filtering.
+do not implement `--agent`. No argument opens Panes; `--agent` opens Agents
+immediately, with the same opening-snapshot membership and filtering.
 Both views use a 90%×90% popup. Current source setup binds these entries to
 `prefix+f` and `prefix+a`, respectively.
 
@@ -370,39 +371,43 @@ herdr plugin link "$PWD"
 | Action | Default keys |
 | --- | --- |
 | Next / previous pane | `j` / `k`, or Down / Up |
-| Next / previous tab | `l` / `h`, or Right / Left |
-| Next / previous workspace | Tab / Shift+Tab |
+| Next / previous tab (Panes only) | `l` / `h`, or Right / Left |
+| Next / previous workspace (Panes only) | Tab / Shift+Tab |
 | Search / reset filter | `f` / `r` |
-| Select → Agent / Agent → Select | `a` / `s` |
+| Panes → Agents / Agents → Panes | `a` / `s` |
 | Keys help / themes | `?` / `t` |
 | Focus selected pane and close | Enter |
 | Close without focus | Esc or `q` |
 
 - Keyboard movement wraps through visible panes/blocks without changing host focus.
-- Agent shows only panes detected as agents when the popup opened, using the same
-  navigation and shared search. Switching views keeps a visible pane ID selected,
-  otherwise selects the first match (none for no matches), without changing host focus.
+- The Agents view shows only panes detected as agents when the popup opened. It moves
+  card by card with `j`/`k` or Down/Up and shares the Panes search. Switching views
+  keeps a visible pane ID selected or selects the first match (none for no matches),
+  without changing host focus.
   Help and Themes return to the calling view; theme preview uses its filter and
-  renders Agent cards or the unchanged Select table.
+  renders the originating view: agent cards or the Panes table.
 - Agent cards show agent/status and `Workspace › Tab › Pane`; only the selected
   card adds available repository, branch and `Titel:` details. Long fields clip
   to one line; hover selects/expands without focusing the host pane.
-- Agent status keys: `a` all, `b` blocked, `d` done, `w` working, `i` idle, `u` unknown.
-  Status intersects text search; `r` resets only text, `a` only status. Each popup
-  starts at all; the Agent mode badge shows the active status. Agent search also
-  matches available repository names, branches and explicit task titles, without
+- The Agents footer lists all effective status keys (`b/i/d/w/u/a: Filter` by
+  default: blocked, idle, done, working, unknown, all). Status intersects text
+  search; `r` resets only text, `a` only status. Each popup starts at all, with a
+  neutral mode badge; an active filter fills the badge with its status color.
+  Search in Agents also matches available repository names, branches and explicit task titles, without
   extra queries. Status bindings are remappable and executable through Help.
-- Agent membership is fixed by the opening snapshot; live events update statuses,
-  not membership. Agent puts blocked panes first in stable transition order while
-  retaining the selected pane ID; Select keeps topology order. Reconnect refreshes
+- Membership in Agents is fixed by the opening snapshot; live events update statuses,
+  not membership. Agents puts blocked panes first in stable transition order while
+  retaining the selected pane ID; Panes keeps topology order. Reconnect refreshes
   rows without adding newly detected agent panes;
   reopen to recapture membership. See [mapping and reconnect semantics](docs/keymaps.md#agent--agent-pane-navigation).
 - Table headings are italic where supported. Empty results keep the table frame
   and show a centered message with effective reset/switch keys.
 - While editing search, printable keys are text; Enter/Esc ends editing but retains
   the filter. Press Enter again to focus; no matches means no focus.
-- Themes: `j`/`k` or arrows to preview, Space for list/table view, Enter to save,
-  Esc/`q` to cancel. `?` shows the current view's effective keys.
+- Themes: `j`/`k` or arrows to change the pending theme. Space previews the
+  calling view; press Space again to return to the theme list with that choice
+  still pending. Neither press saves. Enter saves, Esc/`q` cancels, and `?` shows
+  the current view's effective keys.
 - Help: Enter executes the marked action after returning to its calling view.
   A single left click executes the clicked action. Separate fixed mouse rows are informational.
 - Mouse is enabled by default: hover highlights only; a single left click focuses

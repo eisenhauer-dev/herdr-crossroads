@@ -37,6 +37,8 @@ fn table_view_preserves_visible_identity_and_falls_back_without_focusing() {
     assert!(state.key(Key::Down).is_none());
     assert_eq!(state.selected.as_deref(), Some("p-other"));
     assert!(state.key(Key::Tab).is_none());
+    assert_eq!(state.selected.as_deref(), Some("p-other"));
+    assert!(state.key(Key::Down).is_none());
     assert_eq!(state.selected.as_deref(), Some("p-b"));
     assert_eq!(state.key(Key::Enter).as_deref(), Some("p-b"));
 }

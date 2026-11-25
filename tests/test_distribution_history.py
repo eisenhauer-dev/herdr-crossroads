@@ -180,7 +180,8 @@ class HistoricalDistributionTests(unittest.TestCase):
                                                          public_commits={"0.0.1": "a" * 40})
 
     def test_historical_slash_search_enter_filter_and_reopen(self):
-        profile = distribution.HISTORICAL_RELEASES["0.0.1"]
+        historical = distribution.HISTORICAL_RELEASES["0.0.1"]
+        profile = distribution.popup_profile("0.0.1", historical["commits"][0], historical)
         screen = distribution.Screen(rows=25, cols=120)
 
         def paint(query, badge, rows, editing=False):
@@ -193,8 +194,8 @@ class HistoricalDistributionTests(unittest.TestCase):
 
         paint("/ to search", "Select", "Origin\x1b[5;5HArrival")
         self.assertEqual(screen.popup_view(), "")
-        self.assertIn("Origin", distribution.popup_view(screen, profile))
-        self.assertNotIn("HOST", distribution.popup_view(screen, profile))
+        self.assertTrue(distribution.unfiltered_popup(screen, profile))
+        self.assertNotIn("HOST", screen.popup_view(profile))
         self.assertEqual(distribution.search_input(profile), b"/Arrival")
         paint("Arrival", "Search", "Arrival", True)
         self.assertTrue(distribution.filtered_popup(screen, True, profile))
@@ -202,17 +203,71 @@ class HistoricalDistributionTests(unittest.TestCase):
         self.assertFalse(distribution.filtered_popup(screen, True))
         paint("Arrival", "Select", "Arrival")
         self.assertTrue(distribution.filtered_popup(screen, False, profile))
-        self.assertNotIn("Origin", distribution.popup_view(screen, profile))
+        self.assertNotIn("Origin", screen.popup_view(profile))
         paint("/ to search", "Select", "Origin\x1b[5;5HArrival")
-        self.assertIn("Search: / to search", distribution.popup_view(screen, profile))
-        self.assertIn("Origin", distribution.popup_view(screen, profile))
+        self.assertTrue(distribution.unfiltered_popup(screen, profile))
         paint("Arrival", "Help", "Arrival")
-        self.assertEqual(distribution.popup_view(screen, profile), "")
+        self.assertEqual(screen.popup_view(profile), "")
         paint("/ to search", "Select", "Origin\x1b[5;5HArrival")
         screen.feed(b"\x1b[18;5HSearch: / to search               Select")
-        self.assertEqual(distribution.popup_view(screen, profile), "")
+        self.assertEqual(screen.popup_view(profile), "")
         with self.assertRaisesRegex(AssertionError, "unknown popup profile"):
             screen.popup_view(profile="auto")
+
+    def test_select_popup_profile_requires_exact_tag_version_and_commit(self):
+        for version, commit, other_version in [
+            ("0.3.0", "de14702727c80c7b4e31bebe2aa5a673749856ac", "0.3.1"),
+            ("0.3.1", "ae10e26972c8852327624036a13bebff01cab571", "0.3.0"),
+        ]:
+            with self.subTest(version=version):
+                self.assertEqual(distribution.popup_profile(version, commit), "select")
+                self.assertEqual(distribution.popup_profile(other_version, commit), "current")
+                self.assertEqual(distribution.popup_profile("0.3.2", commit), "current")
+                for wrong_commit in [None, "a" * 40]:
+                    self.assertEqual(distribution.popup_profile(version, wrong_commit), "current")
+
+    def test_popup_crop_requires_complete_badge(self):
+        for profile, badge in [("current", "MODE: PANES"), ("select", "MODE: SELECT"),
+                               ("historical", "Select")]:
+            for suffix, matches in [("", True), (" HOST", True), ("-OLD", False)]:
+                with self.subTest(profile=profile, suffix=suffix):
+                    line = f"Search: f to search   {badge}{suffix}"
+                    screen = distribution.Screen(rows=2, cols=len(line))
+                    screen.feed(line.encode())
+                    self.assertEqual(bool(screen.popup_view(profile)), matches)
+
+    def test_tagged_select_screen_uses_f_search_and_retains_filter_after_enter(self):
+        screen = distribution.Screen(rows=20, cols=100)
+
+        def paint(query, rows, footer=""):
+            screen.feed(("\x1b[2J\x1b[2;5HSearch: " + query.ljust(30) + "MODE: SELECT"
+                         + "    HOST\x1b[4;5H" + rows + "\x1b[16;5H" + footer).encode())
+
+        paint("f to search", "Origin\x1b[5;5HArrival")
+        view = screen.popup_view("select")
+        self.assertIn("Search: f to search", view)
+        self.assertTrue(distribution.unfiltered_popup(screen, "select"))
+        self.assertNotIn("HOST", view)
+        self.assertEqual(distribution.search_input("select"), b"fArrival")
+        self.assertEqual(screen.popup_view(), "")
+        self.assertEqual(screen.popup_view("historical"), "")
+        self.assertFalse(distribution.unfiltered_popup(screen))
+
+        paint("Arrival", "Arrival", "Enter/Esc: select  Backspace: erase")
+        self.assertTrue(distribution.filtered_popup(screen, True, "select"))
+        self.assertFalse(distribution.filtered_popup(screen, False, "select"))
+        self.assertFalse(distribution.filtered_popup(screen, True))
+        paint("Arrival", "Arrival", "Enter/Esc: panes  Backspace: erase")
+        self.assertFalse(distribution.filtered_popup(screen, True, "select"))
+        self.assertFalse(distribution.filtered_popup(screen, False, "select"))
+        paint("Arrival", "Arrival")
+        self.assertTrue(distribution.filtered_popup(screen, False, "select"))
+        self.assertFalse(distribution.filtered_popup(screen, True, "select"))
+        self.assertFalse(distribution.unfiltered_popup(screen, "select"))
+        paint("/ to search", "Origin\x1b[5;5HArrival")
+        self.assertFalse(distribution.unfiltered_popup(screen, "select"))
+        paint("f to search", "Origin\x1b[5;5HArrival")
+        self.assertTrue(distribution.unfiltered_popup(screen, "select"))
 
     def test_imported_current_table_reader_never_accepts_historical_badges(self):
         screen = distribution.Screen(rows=10, cols=100)
@@ -220,9 +275,9 @@ class HistoricalDistributionTests(unittest.TestCase):
                  "\x1b[4;1H    -------------------"
                  "\x1b[5;1H  > Arrival"
                  "\x1b[6;1H  ─────────────────────")
-        for badge in ["Select", "Search", "MODE: SELECT"]:
+        for badge in ["Select", "Search", "MODE: SELECT", "MODE: PANES"]:
             screen.feed(("\x1b[2J\x1b[1;1H  Search: Arrival     " + badge + table).encode())
-            if badge == "MODE: SELECT":
+            if badge == "MODE: PANES":
                 state = table_state(screen)
                 self.assertEqual((state["mode"], state["query"], state["panes"], state["selected"]),
                                  ("Select", "Arrival", ("Arrival",), (0, "Arrival")))
@@ -232,11 +287,15 @@ class HistoricalDistributionTests(unittest.TestCase):
     def test_current_badge_f_search_and_footer_remain_required(self):
         screen = distribution.Screen(rows=20, cols=100)
         self.assertEqual(distribution.search_input(), b"fArrival")
-        screen.feed(b"\x1b[2;5HSearch: Arrival         MODE: SELECT\x1b[4;5HArrival"
-                    b"\x1b[16;5HEnter/Esc: select  Backspace: erase")
+        screen.feed(b"\x1b[2;5HSearch: Arrival         MODE: PANES\x1b[4;5HArrival"
+                    b"\x1b[16;5HEnter/Esc: panes  Backspace: erase")
         self.assertTrue(distribution.filtered_popup(screen, True))
         self.assertFalse(distribution.filtered_popup(screen, False))
-        self.assertFalse(distribution.filtered_popup(screen, True, distribution.HISTORICAL_RELEASES["0.0.1"]))
+        self.assertFalse(distribution.filtered_popup(screen, True, "historical"))
+        self.assertFalse(distribution.filtered_popup(screen, True, "select"))
+        screen.feed(b"\x1b[16;1H\x1b[2KEnter/Esc: select  Backspace: erase")
+        self.assertFalse(distribution.filtered_popup(screen, True))
+        self.assertFalse(distribution.filtered_popup(screen, False))
         screen.feed(b"\x1b[16;1H\x1b[2K")
         self.assertTrue(distribution.filtered_popup(screen, False))
         screen.feed(b"\x1b[2J\x1b[2;5HSearch: Arrival         Select\x1b[4;5HArrival")

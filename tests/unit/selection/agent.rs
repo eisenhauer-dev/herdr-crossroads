@@ -62,7 +62,7 @@ fn agent_status_filters_intersect_search_and_reset_independently() {
         assert!(ordered_ids(&state).contains(&"agent-0"));
         assert!(state
             .frame_width(160)
-            .contains(&format!("MODE: AGENT [{value}]")));
+            .contains(&format!("MODE: AGENTS [{value}]")));
     }
     state.key(Key::Char('f'));
     for c in "ab dwiur".chars() {
@@ -77,9 +77,7 @@ fn agent_status_filters_intersect_search_and_reset_independently() {
     assert_eq!(state.visible().len(), 5);
     state.key(Key::Char('a'));
     assert_eq!(ordered_ids(&state), ["agent-0"]);
-    assert!(ordered_agents(&[])
-        .frame_width(160)
-        .contains("MODE: SELECT"));
+    assert!(ordered_agents(&[]).frame_width(160).contains("MODE: PANES"));
 }
 
 #[test]
@@ -203,7 +201,7 @@ fn agent_filter_help_remapping_and_theme_preview_keep_origin_and_order() {
     assert_eq!(panes, ["agent-1", "agent-3"]);
     state.key(Key::Esc);
     assert_eq!(state.table_view, TableView::Agent);
-    assert!(state.frame_width(160).contains("MODE: AGENT [blocked]"));
+    assert!(state.frame_width(160).contains("MODE: AGENTS [blocked]"));
     for config in [
         r#"{"agent":{"filter_done":["b"]}}"#,
         r#"{"agent":{"filter_all":["Enter"]}}"#,
@@ -231,7 +229,7 @@ fn agent_empty_status_result_explains_independent_resets_with_effective_keys() {
     assert_eq!(state.visible().len(), 5);
     let mut reopened = ordered_agents(&[]);
     reopened.set_table_view(TableView::Agent);
-    assert!(reopened.frame_width(160).contains("MODE: AGENT [all]"));
+    assert!(reopened.frame_width(160).contains("MODE: AGENTS [all]"));
 }
 
 fn status(state: &mut crate::selection::Ui, i: usize, value: &str) {
@@ -311,13 +309,18 @@ fn blocked_transitions_are_tracked_in_select_help_themes_and_hidden_search() {
 }
 
 #[test]
-fn blocked_agent_navigation_uses_display_blocks_not_topology_indices() {
+fn agent_ignores_group_jumps_but_card_navigation_follows_blocked_display_order() {
     for (key, expected) in [
-        (Key::Tab, "agent-2"),
-        (Key::BackTab, "agent-3"),
-        (Key::Right, "agent-2"),
-        (Key::Left, "agent-3"),
+        (Key::Tab, "agent-0"),
+        (Key::BackTab, "agent-0"),
+        (Key::Right, "agent-0"),
+        (Key::Left, "agent-0"),
+        (Key::Char('h'), "agent-0"),
+        (Key::Char('l'), "agent-0"),
         (Key::Down, "agent-2"),
+        (Key::Up, "agent-3"),
+        (Key::Char('j'), "agent-2"),
+        (Key::Char('k'), "agent-3"),
     ] {
         let mut state = ordered_agents(&[3, 1]);
         state.set_table_view(TableView::Agent);
@@ -329,6 +332,27 @@ fn blocked_agent_navigation_uses_display_blocks_not_topology_indices() {
         assert_eq!(state.selected.as_deref(), Some(expected), "{key:?}");
         assert!(!state.closed);
     }
+
+    let mut state = ordered_agents(&[1, 3]);
+    state.set_table_view(TableView::Agent);
+    state.key(Key::Char('f'));
+    for key in [
+        Key::Char('h'),
+        Key::Char('l'),
+        Key::Left,
+        Key::Right,
+        Key::Tab,
+        Key::BackTab,
+        Key::Backspace,
+        Key::Char('l'),
+    ] {
+        state.key(key);
+    }
+    assert_eq!(state.mode, Mode::Search);
+    assert_eq!(state.query, "hl");
+    state.key(Key::Esc);
+    assert_eq!(state.table_view, TableView::Agent);
+    assert_eq!(state.query, "hl");
 }
 
 #[test]
@@ -427,17 +451,17 @@ fn agent_switches_share_search_without_focusing_and_use_visible_selection() {
     assert_eq!(state.table_view, TableView::Agent);
     assert_eq!(state.selected.as_deref(), Some("p-b"));
     assert!(!state.closed);
-    assert!(state.frame_width(160).contains("MODE: AGENT"));
+    assert!(state.frame_width(160).contains("MODE: AGENTS"));
     state.key(Key::Down);
     assert_eq!(state.selected.as_deref(), Some("p-other"));
     state.key(Key::Char('f'));
-    assert!(state.frame_width(160).contains("Enter/Esc: agent"));
+    assert!(state.frame_width(160).contains("Enter/Esc: agents"));
     for c in "asr".chars() {
         state.key(Key::Char(c));
     }
     assert_eq!(state.query, "asr");
     assert_eq!(state.table_view, TableView::Agent);
-    assert!(state.frame_width(160).contains("MODE: AGENT"));
+    assert!(state.frame_width(160).contains("MODE: AGENTS"));
     assert_eq!(state.key(Key::Enter), None);
     assert_eq!(state.key(Key::Enter), None);
     assert!(!state.closed);
@@ -468,7 +492,7 @@ fn agent_keymaps_help_and_footer_use_effective_context_bindings() {
     assert!(errors.is_empty(), "{errors:?}");
     state.keymap = map;
     let frame = state.frame_width(240);
-    assert!(frame.contains("A: agent"), "{frame}");
+    assert!(frame.contains("A: agents"), "{frame}");
     state.key(Key::Char('a'));
     assert_eq!(state.table_view, TableView::Select);
     state.key(Key::Char('A'));
@@ -476,11 +500,11 @@ fn agent_keymaps_help_and_footer_use_effective_context_bindings() {
     state.key(Key::Char('J'));
     assert_eq!(state.selected.as_deref(), Some("p-other"));
     let frame = state.frame_width(240);
-    for text in ["S: select", "J: ↓pane", "Search: / to search"] {
+    for text in ["S: panes", "J: ↓pane", "Search: / to search"] {
         assert!(frame.contains(text), "{text}: {frame}");
     }
     state.key(Key::Char('?'));
-    assert!(state.frame_width(240).contains("Keys — Agent"));
+    assert!(state.frame_width(240).contains("Keys — Agents"));
     let switch = state
         .help
         .entries
@@ -607,15 +631,8 @@ fn table_switch_discards_old_mouse_hits_even_when_selection_is_unchanged() {
 }
 
 #[test]
-fn agent_navigation_reuses_visible_blocks_and_custom_bindings() {
-    for action in [
-        "next_row",
-        "previous_row",
-        "next_tab",
-        "previous_tab",
-        "next_workspace",
-        "previous_workspace",
-    ] {
+fn agent_card_navigation_uses_custom_bindings() {
+    for action in ["next_row", "previous_row"] {
         let mut state = ui();
         state.key(Key::Char('a'));
         let (map, errors) =
@@ -628,6 +645,39 @@ fn agent_navigation_reuses_visible_blocks_and_custom_bindings() {
         assert_eq!(state.selected.as_deref(), Some("p-b"), "{action}");
         assert!(!state.closed);
     }
+}
+
+#[test]
+fn agent_group_jump_actions_are_not_configurable_or_in_help_but_select_keeps_them() {
+    let mut state = ordered_agents(&[]);
+    for action in [
+        "next_tab",
+        "previous_tab",
+        "next_workspace",
+        "previous_workspace",
+    ] {
+        let (_, errors) = Keymap::parse(&serde_json::json!({"agent": {action: ["N"]}}).to_string());
+        assert_eq!(errors, [format!("agent: unknown action {action}")]);
+        let (map, errors) =
+            Keymap::parse(&serde_json::json!({"select": {action: ["N"]}}).to_string());
+        assert!(errors.is_empty(), "{errors:?}");
+        state.keymap = map;
+        state.key(Key::Char('?'));
+        assert!(state.help.entries.iter().any(|entry| {
+            entry.keys == "N" && entry.action.is_some_and(|entry| entry.name() == action)
+        }));
+        state.key(Key::Esc);
+        state.selected = Some("agent-2".into());
+        state.key(Key::Char('N'));
+        assert_ne!(state.selected.as_deref(), Some("agent-2"), "{action}");
+    }
+    state.set_table_view(TableView::Agent);
+    state.key(Key::Char('?'));
+    assert!(!state
+        .help
+        .entries
+        .iter()
+        .any(|entry| { entry.meaning.ends_with(" tab") || entry.meaning.ends_with(" workspace") }));
 }
 
 #[test]
@@ -764,9 +814,60 @@ fn agent_default_footer_is_complete_and_stable_at_supported_sizes() {
         let mut state = ui();
         state.key(Key::Char('a'));
         let first = state.layout(width, 15, true);
+        assert_eq!(first.len(), 15);
         assert!(!state.hint_more.get(), "{first:?}");
-        assert!(first.iter().any(|line| line.contains("s: select")));
+        assert!(first.iter().any(|line| line.contains("s: panes")));
+        assert!(
+            first
+                .iter()
+                .any(|line| line.contains("b/i/d/w/u/a: Filter")),
+            "{first:?}"
+        );
+        assert!(
+            first.iter().all(|line| !["↑tab", "↓tab", "↓ws", "↑ws"]
+                .iter()
+                .any(|hint| line.contains(hint))),
+            "{first:?}"
+        );
         state.hint_scroll.set(1);
         assert_eq!(state.layout(width, 15, true), first);
     }
+}
+
+#[test]
+fn agent_wrapped_footer_uses_all_remapped_filter_bindings_with_individual_mouse_hits() {
+    use ratatui::buffer::CellWidth;
+
+    let mut state = ordered_agents(&[1, 3]);
+    let (map, errors) = Keymap::parse(
+        r#"{"agent":{"filter_blocked":["B","🦀"],"filter_idle":["I"],"filter_done":["D"],"filter_working":["W"],"filter_unknown":["U"],"filter_all":["A","/"]}}"#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    state.keymap = map;
+    state.set_table_view(TableView::Agent);
+    state.popup_size = Some((80, 15));
+    let footer = "B/🦀/I/D/W/U/A/'/': Filter";
+    for (label, expected) in [("🦀", Some("blocked")), ("W", Some("working")), ("A", None)] {
+        let frame = state.layout(80, 15, true);
+        let (y, line) = frame
+            .iter()
+            .enumerate()
+            .find(|(_, line)| line.contains(footer))
+            .unwrap_or_else(|| panic!("{frame:?}"));
+        assert_eq!(y, 14);
+        assert!(line.cell_width() <= 78);
+        let column = line.find(footer).unwrap() + footer.find(label).unwrap();
+        let x = line[..column].cell_width() as usize;
+        assert_eq!(
+            state.mouse_input(Mouse {
+                button: MouseButton::Left,
+                x,
+                y
+            }),
+            None
+        );
+        assert_eq!(state.agent_status_filter, expected);
+    }
+    let plain = state.frame_width(80);
+    assert!(plain.contains(footer) && !plain.contains('\x1b'), "{plain}");
 }

@@ -1,4 +1,4 @@
-  Search: Explicit task                                           MODE: SELECT
+  Search: Explicit task                                            MODE: PANES
   ────────────────────────────────────────────────────────────────────────────
   Workspace                  Tab              Agent/Pane Name
   ────────────────────────────────────────────────────────────────────────────
@@ -6,10 +6,10 @@
 
 
                                 No matching panes
-                           R: reset search · A: agent
+                          R: reset search · A: agents
 
 
 
   ────────────────────────────────────────────────────────────────────────────
   j/↓: ↓pane · k/↑: ↑pane · h/←: ↑tab · l/→: ↓tab · Tab: ↓ws
-  Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · A: agent
+  Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · A: agents

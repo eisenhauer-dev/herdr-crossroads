@@ -160,7 +160,7 @@ herdr plugin pane open --plugin herdr-crossroads --entrypoint crossroads-agent-w
 The corresponding binary commands are `./target/release/herdr-crossroads --agent`
 on Linux/macOS and `.\target\release\herdr-crossroads.exe --agent` on Windows;
 they require the same Herdr CLI/socket environment as ordinary startup. Omitting
-`--agent` starts Select. Do not combine it with `--setup-keybind`: that fails
+`--agent` opens Panes. Do not combine it with `--setup-keybind`: that fails
 before either setup or runtime. All four manifest panes retain 90%×90% sizing.
 These commands are source-checked examples, not a new native-platform, true
 installation, or live-Herdr acceptance receipt.
@@ -765,7 +765,8 @@ current four-member contract, checking delivered notice bytes and mode 0644.
 `python3 -B -m unittest discover -s tests -p 'test_distribution*.py'` additionally
 checks native-harness helpers without launching Herdr or downloading assets.
 Portable historical fixtures cover notice hash/identity rejection, unchanged
-archive bytes, slash search, Search/Select badges, retained filtering after the
+archive bytes, slash search with `Search`/`Select` badges, and the `f` search
+screens from `v0.3.0` and `v0.3.1`. They check retained filtering after the
 first Enter, reopening, and strict current badge/search/notice expectations. A
 mocked CLI boundary also checks the verified identity handoff to notice validation.
 Synthetic fixture hashes are not released-runtime acceptance evidence.
@@ -1012,10 +1013,19 @@ hash (0.2.0) documented above, not
 against today's expanded GNU notice inventory. `LICENSE` still matches the
 original checkout bytes; archive structure/checksums, binary bytes, installed
 notice hashes/modes, source/path guards and focus/cleanup checks remain required.
-Unknown identities cannot opt into historical handling. Other candidates retain
-the current complete contract: current Markdown bytes, `f` search, and
-`MODE: SELECT` with the editing footer. The shared screen reader defaults to that
-strict current contract; it never auto-detects historical compatibility.
+Unknown identities cannot opt into those notice exceptions or the slash-search flow.
+
+The public `v0.3.0` and `v0.3.1` screen profile is separate: it requires the exact
+version and installed tag commit pinned in `tests/test_distribution.py` and does
+not change notice or artifact validation. Both use `f` to search and show
+`MODE: SELECT` before, during, and after editing. Only while editing do they show
+`Enter/Esc: select  Backspace: erase`. The first Enter retains the filter; the
+second focuses the selected pane. These tags do not have an Agents view.
+
+Other candidates retain the current contract: current Markdown bytes, `f` search,
+`MODE: PANES`, and `Enter/Esc: panes  Backspace: erase` while editing. The shared
+screen reader defaults to the current labels; it never auto-detects historical
+compatibility.
 
 These helper regressions and retained-archive checks do not rerun public
 installation/cycles, certify old releases as current candidates, or change

@@ -170,7 +170,16 @@ impl Default for Keymap {
         }
         let agent_bindings: Vec<_> = bindings
             .iter()
-            .filter(|b| b.context == Context::Select)
+            .filter(|b| {
+                b.context == Context::Select
+                    && !matches!(
+                        b.action,
+                        Action::PreviousTab
+                            | Action::NextTab
+                            | Action::NextWorkspace
+                            | Action::PreviousWorkspace
+                    )
+            })
             .map(|b| Binding {
                 context: Context::Agent,
                 action: if b.action == Action::OpenAgent {

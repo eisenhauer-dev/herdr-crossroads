@@ -181,33 +181,39 @@ def assert_panel_background(raw, width, height):
     assert wraps == 0, (width, height, wraps, lines)
     assert_mode_badge_colors(raw, width, height)
     for y, row in enumerate(colors):
-        badge = re.search(r"MODE: (SELECT|AGENT \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", lines[y]) if lines[y].startswith("  Search:") else None
+        badge = re.search(r"MODE: (PANES|AGENTS \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", lines[y]) if lines[y].startswith("  Search:") else None
         for x, (_, bg) in enumerate(row):
             expected = (205, 214, 244) if badge and badge.start() <= x < badge.end() else (24, 24, 37)
             assert bg == expected, (x, y, bg, expected, lines)
     return lines
 
 
-def assert_mode_badge_colors(raw, width, height, foreground=(205, 214, 244), background=(24, 24, 37)):
+def assert_mode_badge_colors(raw, width, height, foreground=(205, 214, 244), background=(24, 24, 37),
+                             agent_badge_colors=None):
     lines, wraps, colors = screen(raw, width, height, track_colors=True)
     assert wraps == 0, (width, height, wraps, lines)
     for y, line in enumerate(lines):
         if not line.startswith("  Search:"):
             continue
-        badge = re.search(r"MODE: (SELECT|AGENT \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", line)
+        badge = re.search(r"MODE: (PANES|AGENTS \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", line)
         assert badge and badge.end() == width - 2, line
+        active_filter = badge.group(2) not in (None, "all")
+        assert active_filter == (agent_badge_colors is not None), line
+        badge_color = agent_badge_colors if active_filter else (background, foreground)
         for x, color in enumerate(colors[y]):
-            expected = (background, foreground) if badge.start() <= x < badge.end() else (foreground, background)
+            expected = badge_color if badge.start() <= x < badge.end() else (foreground, background)
             assert color == expected, (x, y, color, expected, line)
+        if active_filter:
+            assert colors[y + 1][0] == (foreground, background), colors[y + 1][0]
 
 
 def expected_search_row(width, text, mode, agent_filter="all"):
     # These ASCII queries fit without clipping; reserve the renderer's two-cell
     # right margin and assert the entire row, not just the query or badge.
     left = f"  Search: {text}"
-    mode = f"MODE: {mode.upper()}"
-    if mode == "MODE: AGENT":
-        mode += f" [{agent_filter}]"
+    mode = mode.upper()
+    mode = {"SELECT": "PANES", "AGENT": f"AGENTS [{agent_filter}]"}.get(mode, mode)
+    mode = f"MODE: {mode}"
     assert left.isascii() and len(left) + len(mode) + 1 <= width - 2
     return left + " " * (width - 2 - len(left) - len(mode)) + mode
 
@@ -219,7 +225,7 @@ def assert_help_frame(raw, width=80, height=15, searching=False):
     border = "  " + "─" * (width - 4)
     footer = ["  Enter/Esc: return to keys · Backspace: erase"] if searching else default_footer_lines(width, "help")
     assert lines[2] == border and lines[-len(footer) - 1] == border, lines
-    assert lines[1] == "  Keys — Select", lines
+    assert lines[1] == "  Keys — Panes", lines
     assert lines[0].startswith("  Search: ") and lines[0].endswith("MODE: HELP") and len(lines[0]) == width - 2, lines
     assert not any("Keys ·" in line or "Meaning" in line or "Agent/Pane Name" in line for line in lines), lines
     if searching:
@@ -266,9 +272,10 @@ def assert_terminal_restored(master, slave, saved, active, key, output,
 def default_footer_lines(width, mode="select", table=False):
     # Independent expected effective default identities, all visible without paging.
     text = {
-        "select": "j/↓: ↓pane · k/↑: ↑pane · h/←: ↑tab · l/→: ↓tab · Tab: ↓ws · Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · a: agent",
+        "select": "j/↓: ↓pane · k/↑: ↑pane · h/←: ↑tab · l/→: ↓tab · Tab: ↓ws · Shift+Tab: ↑ws · Enter: focus · Esc: exit · ?: keys · a: agents",
+        "agent": "j/↓: ↓pane · k/↑: ↑pane · Enter: focus · Esc: exit · ?: keys · s: panes · b/i/d/w/u/a: Filter",
         "help": "j/↓: ↓move · k/↑: ↑move · Enter: run · Esc: close keys",
-        "themes": f"j/↓: ↓theme · k/↑: ↑theme · Space: {'list' if table else 'table'} · Enter: save · Esc: cancel",
+        "themes": f"j/↓: ↓theme · k/↑: ↑theme · Space: {'back to list' if table else 'preview'} · Enter: save · Esc: cancel",
     }[mode]
     wrapped = [""]
     for unit in text.split(" · "):
@@ -324,9 +331,7 @@ def search_cursor_cases(binary):
                 ("Themes list help", (b"t", b"?"), "Help"),
                 ("Themes table help", (b"t", b" ", b"?"), "Help"),
             ):
-                badge = f"MODE: {mode.upper()}"
-                if mode == "Agent":
-                    badge += " [all]"
+                badge = "MODE:" + expected_search_row(width, "", mode).rsplit("MODE:", 1)[1]
                 budget = width - 4 - len(badge) - 1
                 query_budget = budget - 8 - 1  # Keep a cell for the editing cursor.
                 wide_count = (query_budget - 1) // 2
@@ -556,17 +561,17 @@ def table_style_and_empty_cases(binary):
 
                                 raw = read_frame(popup.output, expected=expected)
                                 lines = assert_table_header_italics(raw, width, height, agent)
-                                footer = ([f"  Enter/Esc: {'agent' if agent else 'select'}  Backspace: erase"] if searching
-                                          else default_footer_lines(width))
+                                footer = ([f"  Enter/Esc: {'agents' if agent else 'panes'}  Backspace: erase"] if searching
+                                          else default_footer_lines(width, "agent" if agent else "select"))
                                 if not searching and not agent:
-                                    footer = [line.replace("a: agent", "A: agent") for line in footer]
+                                    footer = [line.replace("a: agents", "A: agents") for line in footer]
                                 if not searching and agent:
-                                    footer = [line.replace("a: agent", "S: select") for line in footer]
+                                    footer = [line.replace("s: panes", "S: panes") for line in footer]
                                 bottom = height - len(footer) - 1
                                 message = "No agent panes" if agent and absent else "No matching agent panes" if agent else "No matching panes"
                                 hint = ("Enter/Esc, then " if searching else "")
                                 hint += "" if agent and absent else "R: reset search · "
-                                hint += "S: select" if agent else "A: agent"
+                                hint += "S: panes" if agent else "A: agents"
                                 y = 4 + (bottom - 4 - 2) // 2
                                 expected_body = [""] * (bottom - 4)
                                 for offset, text in enumerate((message, hint)):
@@ -608,10 +613,10 @@ def long_empty_preview_hint_case(binary):
 
             raw = read_frame(popup.output, expected=expected)
             lines, wraps = screen(raw, 80, 15)
-            hint = "Enter/Esc, then Backspace: table, then Backspace/B: reset search · Space/S: select"
+            hint = "Enter/Esc, then Backspace: cancel, then Backspace/B: reset search · Space/S: panes"
             assert " ".join(line.strip() for line in lines[8:10]) == hint, lines
             body = ["", "", ""] + [" " * (2 + (76 - len(text) + 1) // 2) + text for text in (
-                "No matching agent panes", hint.rsplit(" ", 1)[0], "select"
+                "No matching agent panes", hint.rsplit(" ", 2)[0], "Space/S: panes"
             )] + ["", "", ""]
             assert lines == [expected_search_row(80, "zzzz-not-found", "THEMES"),
                              "  " + "─" * 76,
@@ -682,11 +687,13 @@ def agent_card_cases(binary):
                 popup.send(b" ", expected=lambda raw: cards(raw, mode="THEMES", search_y=1))
                 popup.send(b"q", expected=cards)
                 # Wheel movement may hide the expanded selection, but never
-                # changes it; keyboard movement restores a whole selected card.
+                # changes it. Unbound keys leave the viewport alone; a movement
+                # key brings the new selected card fully back into view.
                 for first in ("codex", "Worker 0", "Worker 1", "Worker 2", "Worker 3", "Worker 3"):
                     lines = popup.send(mouse_report(5, 5, 65), expected=lambda raw, first=first:
                                        first in screen(raw, 80, 15)[0][2])
                     assert not any(line.startswith("  >") for line in lines), lines
+                assert popup.send(b"h") == lines
                 lines = popup.send(b"j", expected=lambda raw: cards(raw, "codex", "Titel: Other task"))
                 assert "    Branch: feature/cards" in lines, lines
                 popup.send(b"k", expected=cards)
@@ -695,7 +702,7 @@ def agent_card_cases(binary):
                     popup.width, popup.height = width, height
                     raw = read_frame(popup.output, expected=cards)
                     lines, wraps = screen(raw, width, height)
-                    footer = [line.replace("a: agent", "s: select") for line in default_footer_lines(width)]
+                    footer = default_footer_lines(width, "agent")
                     assert lines[-len(footer):] == footer and wraps == 0, lines
                 # All metadata fields are searchable only in Agent, with AND
                 # status filtering and independent resets across modal returns.
@@ -705,7 +712,7 @@ def agent_card_cases(binary):
                                "Titel: Other task" if query != "CROSSROADS" else "Titel: Implement",
                                query=query, searching=True))
                     popup.send(b"\r")
-                    lines = popup.send(b"s", expected=lambda raw: "No matching panes" in raw and "MODE: SELECT" in raw)
+                    lines = popup.send(b"s", expected=lambda raw: "No matching panes" in raw and "MODE: PANES" in raw)
                     assert not any("Repository:" in line or "Titel:" in line for line in lines), lines
                     popup.send(b"a")
                     popup.send(b"r", expected=lambda raw: cards(raw,
@@ -713,12 +720,25 @@ def agent_card_cases(binary):
                                "Titel: Implement" if query == "CROSSROADS" else "Titel: Other task"))
                     if query != "CROSSROADS":
                         popup.send(b"k", expected=cards)
-                popup.send(b"i", expected=lambda raw: cards(raw, "codex", "Titel: Other task", status="idle"))
+                def idle_cards(raw, query=None, searching=False):
+                    if not cards(raw, "codex", "Titel: Other task", query=query, status="idle", searching=searching):
+                        return False
+                    fg, bg, badge = {
+                        "catppuccin": ((205, 214, 244), (24, 24, 37), ((0, 0, 0), (166, 227, 161))),
+                        "catppuccin-latte": ((76, 79, 105), (239, 241, 245), ((0, 0, 0), (64, 160, 43))),
+                        "terminal": ("default-fg", "default-bg", ("default-bg", 2)),
+                    }[theme]
+                    assert_mode_badge_colors(raw, 80, 15, fg, bg, badge)
+                    return True
+
+                lines, _ = screen(popup.initial, 80, 15)
+                footer_y = next(y for y, line in enumerate(lines) if "b/i/d/w/u/a: Filter" in line)
+                idle_x = lines[footer_y].index("b/i/d/w/u/a: Filter") + 2
+                popup.send(mouse_report(idle_x, footer_y), expected=idle_cards)
                 popup.send(b"f")
-                popup.send(b"Other task", expected=lambda raw: cards(raw, "codex", "Titel: Other task",
-                           query="Other task", status="idle", searching=True))
+                popup.send(b"Other task", expected=lambda raw: idle_cards(raw, query="Other task", searching=True))
                 popup.send(b"\r")
-                popup.send(b"?", expected=lambda raw: "Keys — Agent" in raw)
+                popup.send(b"?", expected=lambda raw: "Keys — Agents" in raw)
                 popup.send(b"q", expected=lambda raw: cards(raw, "codex", "Titel: Other task", query="Other task", status="idle"))
                 popup.send(b"t")
                 popup.send(b" ", expected=lambda raw: cards(raw, "codex", "Titel: Other task", mode="THEMES",
@@ -806,7 +826,7 @@ def main(binary):
             assert any(line.startswith("  > Esc/q") and "close Crossroads" in line for line in lines), lines
             os.write(master, b"\x1b[B")
             lines = assert_help_frame(frame(master, b"Esc: close"))
-            assert any(line.startswith("  > a ") and line.endswith("show agents") for line in lines), lines
+            assert any(line.startswith("  > a ") and line.endswith("switch to Agents") for line in lines), lines
             for keys, meaning in (
                 ("Hover", "highlight row; theme preview only, never activate"),
                 ("Left click", "focus clicked pane; Help runs action; footer or search"),

@@ -4,10 +4,17 @@ import re
 import unicodedata
 
 
+POPUP_BADGES = {
+    "current": ("MODE: PANES", "MODE: PANES"),
+    "select": ("MODE: SELECT", "MODE: SELECT"),
+    "historical": ("Select", "Search"),
+}
+
+
 def table_state(screen):
     """Read the current fixture table, not labels from earlier paints."""
     lines = screen.text().splitlines()
-    agent = re.fullmatch(r"  Search: (.*?) +MODE: AGENT \[(all|blocked|done|working|idle|unknown)\] *", lines[0])
+    agent = re.fullmatch(r"  Search: (.*?) +MODE: AGENTS \[(all|blocked|done|working|idle|unknown)\] *", lines[0])
     if agent is not None:
         rules = [y for y, line in enumerate(lines) if line.lstrip().startswith("─")]
         if len(rules) not in (2, 3):
@@ -29,15 +36,15 @@ def table_state(screen):
         if not panes and len(rules) != 3:
             return None
         footer = lines[rules[-1] + 1:]
-        searching = any(line.strip() == "Enter/Esc: agent  Backspace: erase" for line in footer)
-        if not searching and not any("select" in line for line in footer):
+        searching = any(line.strip() == "Enter/Esc: agents  Backspace: erase" for line in footer)
+        if not searching and not any(": panes" in line for line in footer):
             return None
         return {"mode": "Search" if searching else "Agent", "status": agent[2], "query": agent[1],
                 "panes": tuple(panes), "selected": marked[0] if len(marked) == 1 else None,
                 "details": tuple(line.strip() for line in lines[rules[-2] + 1:rules[-1]]
                                  if line.strip().startswith(("Repository:", "Branch:", "Titel:"))),
                 "capture": any(screen.modes.get(mode, False) for mode in (1000, 1002, 1003))}
-    prompt = re.fullmatch(r"  Search: (.*?) +MODE: SELECT *", lines[0])
+    prompt = re.fullmatch(r"  Search: (.*?) +MODE: PANES *", lines[0])
     header = next((y for y, line in enumerate(lines) if "Agent/Pane Name" in line), None)
     if prompt is None or header is None:
         return None
@@ -55,7 +62,7 @@ def table_state(screen):
         if (len(content) != 2 or content[0][0] != (len(body) - 2) // 2
                 or content[1][0] != content[0][0] + 1
                 or content[0][1].strip() != "No matching panes"
-                or re.fullmatch(r"(?:Enter/Esc, then )?.+: reset search · .+: agent", content[1][1].strip()) is None):
+                or re.fullmatch(r"(?:Enter/Esc, then )?.+: reset search · .+: agents", content[1][1].strip()) is None):
             return None
         for _, line in content:
             inner = line[2:-2]
@@ -75,7 +82,7 @@ def table_state(screen):
             panes.append(name)
     if not panes and not empty:
         return None
-    searching = any(line.strip() == "Enter/Esc: select  Backspace: erase" for line in lines[bottom + 1:])
+    searching = any(line.strip() == "Enter/Esc: panes  Backspace: erase" for line in lines[bottom + 1:])
     return {"mode": "Search" if searching else "Select", "query": prompt[1], "panes": tuple(panes),
             "selected": marked[0] if len(marked) == 1 else None,
             # ConPTY's translated delivery state, not an assertion that inner
@@ -192,9 +199,9 @@ class Screen:
         # Crop by the actual query/badge coordinates, excluding underlying host
         # chrome and labels rather than claiming their text belongs to the popup.
         lines = self.text().splitlines()
-        assert profile in ("current", "historical"), "unknown popup profile"
-        pattern = (r'Search: .*?\s+(?:Select|Search)\b' if profile == "historical"
-                   else r'Search: .*?\s+MODE: SELECT\b')
+        assert profile in POPUP_BADGES, "unknown popup profile"
+        badges = "|".join(map(re.escape, POPUP_BADGES[profile]))
+        pattern = rf'Search: .*?\s+(?:{badges})(?= |$)'
         prompts = [(y, re.search(pattern, line))
                    for y, line in enumerate(lines)]
         prompts = [(y, match) for y, match in prompts if match]

@@ -252,16 +252,17 @@ blocked opening members first using a stable pane-ID queue, without sorting the
 shared rows. Initially blocked members enter in topology order; transitions append
 newly blocked members, ignore duplicates, remove members leaving blocked, and append
 reentries anew. Nonblocked members retain relative topology order. Tracking runs
-independently of table view, modal state and search visibility. Row and tab/workspace
-block navigation, executable Help actions and Themes previews consume these same
-visible indices; block navigation follows display positions, not topology indices.
+independently of table view, modal state and search visibility. Agent card navigation,
+executable Help actions and Themes previews consume these same visible indices.
+Tab and workspace block navigation is Select-only.
 Status ordering preserves the selected pane ID and never requests host focus.
 Changing the table view preserves the selected
 pane ID if it is visible, otherwise remembers the first match or no selection for
 an empty result; it emits no focus request. Startup defaults to the all-pane view
 unless `--agent` is requested.
 The `select.open_agent` (`a`) and `agent.open_select` (`s`) actions switch views;
-Agent resolves its own keymap with the same navigation actions and defaults.
+Agent resolves its own keymap with the same pane movement defaults, but has no
+bindings for the tab/workspace jump actions. Help and footer hints omit unsupported actions.
 Search is shared, with printable switch keys remaining text during editing.
 Agent-only `filter_all`, `filter_blocked`, `filter_done`, `filter_working`,
 `filter_idle` and `filter_unknown` actions default to `a`, `b`, `d`, `w`, `i`, `u`.
@@ -270,9 +271,13 @@ Help and Themes. Reset-search clears only text; filter-all clears only status.
 Live status events reconcile selection for an active Agent status filter to the
 retained visible ID, first matching pane, or none. Select's remembered-search
 selection behavior is unchanged. Agent search editing also reconciles to visible IDs.
-Help lists effective status bindings and dispatches their actions in Agent;
-the existing footer does not grow. The Agent badge includes the active status.
-The search-row badge and effective footer bindings identify Select versus Agent.
+Help lists effective status bindings and dispatches their actions in Agent.
+The footer renders all filter bindings as a compact, wrappable group; its mouse
+regions retain the action for each displayed key. The Agent badge includes the
+active status and uses the same status color resolver as the cards; `all` is neutral.
+The search-row badges are `MODE: PANES` and `MODE: AGENTS [status]`; the
+footer switch actions are labeled `panes` and `agents`. Internal `Select`/`Agent`
+identities and external keymap action IDs are unchanged.
 Help carries the calling table's context and switch action; Themes keeps the same
 table view for preview and save/cancel return. Select uses the existing table renderer;
 Agent uses a focused card body within the same search/footer layout, not a general
@@ -388,9 +393,11 @@ pane-list IDs locally and does not depend on topology rows.
 
 ### Themes and persistence
 
-The theme cursor and pane selection/filter are independent. Space switches the
-picker between list and real table preview; cancel discards the preview. Explicit
-save writes/syncs a same-directory temporary file and renames it to `theme.jsonc`.
+The theme cursor and pane selection/filter are independent. Space switches
+between the theme list and a preview of the calling view (the Panes table or
+agent cards), without saving or discarding the pending choice. Cancel discards
+it. Explicit save writes/syncs a same-directory temporary file and renames it
+to `theme.jsonc`.
 Saving Auto attempts to remove both modern and legacy theme files. A failed
 save/delete keeps the picker open and the saved in-memory choice unchanged;
 Auto deletion can partially succeed. Keymaps/status colors and Herdr config are

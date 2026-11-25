@@ -313,14 +313,14 @@ fn query_above_list_and_help_describes_actual_keys() {
     let frame = state.terminal_frame(120, 20);
     assert!(
         frame.starts_with(&format!(
-            "\x1b[48;2;24;24;37m\x1b[38;2;205;214;244m  Search: x{}\x1b[7mMODE: SELECT\x1b[27m\x1b[48;2;24;24;37m\x1b[K\r\n", " ".repeat(95)
+            "\x1b[48;2;24;24;37m\x1b[38;2;205;214;244m  Search: x{}\x1b[7mMODE: PANES\x1b[27m\x1b[48;2;24;24;37m\x1b[K\r\n", " ".repeat(96)
         )),
         "{frame}"
     );
     state.key(Key::Esc);
     assert!(state.terminal_frame(120, 20).contains(&format!(
-        "  Search: x{}\x1b[7mMODE: SELECT\x1b[27m\x1b[48;2;24;24;37m\x1b[K\r\n",
-        " ".repeat(95)
+        "  Search: x{}\x1b[7mMODE: PANES\x1b[27m\x1b[48;2;24;24;37m\x1b[K\r\n",
+        " ".repeat(96)
     )));
     state.key(Key::Char('?'));
     let help = state.terminal_frame(120, 20);
@@ -414,7 +414,7 @@ fn first_remaining_row_shows_its_workspace_and_tab_context() {
     let lines: Vec<_> = frame.lines().collect();
     assert_eq!(
         lines[0],
-        format!("  Search: Needle{}MODE: SELECT", " ".repeat(130))
+        format!("  Search: Needle{}MODE: PANES", " ".repeat(131))
     );
     assert!(lines[1].starts_with("  ─"));
     assert!(
