@@ -227,14 +227,19 @@ class HistoricalDistributionTests(unittest.TestCase):
                     self.assertEqual(distribution.popup_profile(version, wrong_commit), "current")
 
     def test_popup_crop_requires_complete_badge(self):
-        for profile, badge in [("current", "MODE: PANES"), ("select", "MODE: SELECT"),
-                               ("historical", "Select")]:
-            for suffix, matches in [("", True), (" HOST", True), ("-OLD", False)]:
-                with self.subTest(profile=profile, suffix=suffix):
-                    line = f"Search: f to search   {badge}{suffix}"
+        for profile, badge, dropdown in [("current", "MODE: PANES", True),
+                                         ("select", "MODE: SELECT", False),
+                                         ("historical", "Select", False),
+                                         ("historical", "Search", False)]:
+            for affordance, allowed in [("", True), (" ▾", dropdown)]:
+                for suffix, matches in [("", allowed), (" HOST", allowed), ("-OLD", False)]:
+                    prompt = f"Search: f to search   {badge}{affordance}"
+                    line = prompt + suffix
                     screen = distribution.Screen(rows=2, cols=len(line))
                     screen.feed(line.encode())
-                    self.assertEqual(bool(screen.popup_view(profile)), matches)
+                    with self.subTest(profile=profile, badge=badge, affordance=affordance, suffix=suffix):
+                        self.assertEqual(screen.popup_view(profile).splitlines()[0:1],
+                                         [prompt] if matches else [])
 
     def test_tagged_select_screen_uses_f_search_and_retains_filter_after_enter(self):
         screen = distribution.Screen(rows=20, cols=100)
@@ -301,6 +306,17 @@ class HistoricalDistributionTests(unittest.TestCase):
         screen.feed(b"\x1b[2J\x1b[2;5HSearch: Arrival         Select\x1b[4;5HArrival")
         self.assertEqual(screen.popup_view(), "")
         self.assertFalse(distribution.filtered_popup(screen, False))
+
+    def test_current_editing_rejects_navigation_dropdown_with_editing_footer(self):
+        screen = distribution.Screen(rows=20, cols=100)
+        screen.feed(("\x1b[2;5HSearch: Arrival         MODE: PANES ▾"
+                     "\x1b[4;5HArrival\x1b[16;5HEnter/Esc: panes  Backspace: erase").encode())
+        self.assertFalse(distribution.filtered_popup(screen, True))
+        screen.feed(b"\x1b[16;1H\x1b[2K")
+        self.assertTrue(distribution.filtered_popup(screen, False))
+        screen.feed(("\x1b[2J\x1b[2;5HSearch: f to search     MODE: PANES ▾"
+                     "\x1b[4;5HOrigin\x1b[5;5HArrival").encode())
+        self.assertTrue(distribution.unfiltered_popup(screen))
 
 
 if __name__ == "__main__":

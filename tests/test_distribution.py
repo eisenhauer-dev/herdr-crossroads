@@ -127,7 +127,9 @@ def filtered_popup(screen, searching, profile="current"):
     footers = {label for label in ("select", "panes")
                if f"Enter/Esc: {label}  Backspace: erase" in cells}
     expected_footers = {"panes" if profile == "current" else "select"} if searching else set()
-    return (bool(re.match(rf'Search: Arrival\s+{re.escape(badge)}\b', text))
+    affordance = "(?: ▾)?" if profile == "current" and not searching else ""
+    prompt = text.partition("\n")[0]
+    return (bool(re.fullmatch(rf'Search: Arrival\s+{re.escape(badge)}{affordance}', prompt))
             and len(lines) == 2 and "Origin" not in text and footers == expected_footers)
 
 

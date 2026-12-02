@@ -14,7 +14,7 @@ POPUP_BADGES = {
 def table_state(screen):
     """Read the current fixture table, not labels from earlier paints."""
     lines = screen.text().splitlines()
-    agent = re.fullmatch(r"  Search: (.*?) +MODE: AGENTS \[(all|blocked|done|working|idle|unknown)\] *", lines[0])
+    agent = re.fullmatch(r"  Search: (.*?) +MODE: AGENTS \[(all|blocked|done|working|idle|unknown)\]( ▾)? *", lines[0])
     if agent is not None:
         rules = [y for y, line in enumerate(lines) if line.lstrip().startswith("─")]
         if len(rules) not in (2, 3):
@@ -37,6 +37,8 @@ def table_state(screen):
             return None
         footer = lines[rules[-1] + 1:]
         searching = any(line.strip() == "Enter/Esc: agents  Backspace: erase" for line in footer)
+        if searching and agent[3]:
+            return None
         if not searching and not any(": panes" in line for line in footer):
             return None
         return {"mode": "Search" if searching else "Agent", "status": agent[2], "query": agent[1],
@@ -44,7 +46,7 @@ def table_state(screen):
                 "details": tuple(line.strip() for line in lines[rules[-2] + 1:rules[-1]]
                                  if line.strip().startswith(("Repository:", "Branch:", "Titel:"))),
                 "capture": any(screen.modes.get(mode, False) for mode in (1000, 1002, 1003))}
-    prompt = re.fullmatch(r"  Search: (.*?) +MODE: PANES *", lines[0])
+    prompt = re.fullmatch(r"  Search: (.*?) +MODE: PANES( ▾)? *", lines[0])
     header = next((y for y, line in enumerate(lines) if "Agent/Pane Name" in line), None)
     if prompt is None or header is None:
         return None
@@ -72,8 +74,10 @@ def table_state(screen):
                 return None
         body = []
     panes, marked = [], []
-    for line in body:
-        if not line.strip() or line.lstrip().startswith("┄"):
+    for y, line in enumerate(body, header + 2):
+        source = line.startswith("    Source: ") and screen.bold_cells[y][4]
+        branch = line.startswith("      Branch: ") and screen.italic_cells[y][6]
+        if not line.strip() or line.lstrip().startswith("┄") or source or branch:
             continue
         name = line[name_start:name_end].strip()
         if name:
@@ -83,6 +87,8 @@ def table_state(screen):
     if not panes and not empty:
         return None
     searching = any(line.strip() == "Enter/Esc: panes  Backspace: erase" for line in lines[bottom + 1:])
+    if searching and prompt[2]:
+        return None
     return {"mode": "Search" if searching else "Select", "query": prompt[1], "panes": tuple(panes),
             "selected": marked[0] if len(marked) == 1 else None,
             # ConPTY's translated delivery state, not an assertion that inner
@@ -100,10 +106,30 @@ class Screen:
     def __init__(self, rows=40, cols=160):
         self.rows, self.cols = rows, cols
         self.cells = [[" "] * cols for _ in range(rows)]
+        self.bold_cells = [[False] * cols for _ in range(rows)]
+        self.italic_cells = [[False] * cols for _ in range(rows)]
+        self.bold = False
+        self.italic = False
         self.y = self.x = 0
         self.pending = ""
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.modes = {}
+
+    def sgr(self, raw):
+        params = iter(raw.split(";"))
+        for param in params:
+            if param in ("38", "48", "58"):
+                kind = next(params, "")
+                for _ in range({"2": 3, "5": 1}.get(kind, 0)):
+                    next(params, "")
+            elif param == "1":
+                self.bold = True
+            elif param in ("", "0"):
+                self.bold = self.italic = False
+            elif param == "22":
+                self.bold = False
+            elif param in ("3", "23"):
+                self.italic = param == "3"
 
     def feed(self, data):
         self.pending += self.decoder.decode(data)
@@ -128,6 +154,8 @@ class Screen:
                 if code in "hl" and not intermediate and raw.startswith("?"):
                     for mode in raw[1:].split(";"):
                         self.modes[int(mode)] = code == "h"
+                if code == "m":
+                    self.sgr(raw)
                 if code in "mhl" or code == "q" and intermediate == " ":
                     continue  # Colors, terminal modes, cursor style do not paint cells.
                 assert not intermediate and not raw.startswith(("?", ">", "=")), match.group()
@@ -147,15 +175,21 @@ class Screen:
                         for col in range(self.cols):
                             if args[0] in [2, 3] or (row, col) >= (self.y, self.x) and args[0] == 0 or (row, col) <= (self.y, self.x) and args[0] == 1:
                                 self.cells[row][col] = " "
+                                self.bold_cells[row][col] = False
+                                self.italic_cells[row][col] = False
                 elif code == "K":
                     assert args[0] in [0, 1, 2]
                     for col in range(self.cols):
                         if args[0] == 2 or col >= self.x and args[0] == 0 or col <= self.x and args[0] == 1:
                             self.cells[self.y][col] = " "
+                            self.bold_cells[self.y][col] = False
+                            self.italic_cells[self.y][col] = False
                 elif code == "X":
                     start = min(self.x, self.cols - 1)
                     for col in range(start, min(self.cols, start + n)):
                         self.cells[self.y][col] = " "
+                        self.bold_cells[self.y][col] = False
+                        self.italic_cells[self.y][col] = False
                 else:
                     raise AssertionError(f"unsupported native CSI: {match.group()!r}")
             elif text.startswith("\x1b]"):
@@ -177,6 +211,10 @@ class Screen:
                     if self.y == self.rows - 1:
                         self.cells.pop(0)
                         self.cells.append([" "] * self.cols)
+                        self.bold_cells.pop(0)
+                        self.bold_cells.append([False] * self.cols)
+                        self.italic_cells.pop(0)
+                        self.italic_cells.append([False] * self.cols)
                     else:
                         self.y += 1
                 elif char == "\b":
@@ -188,6 +226,8 @@ class Screen:
                         self.x = 0
                         self.y = min(self.rows - 1, self.y + 1)
                     self.cells[self.y][self.x] = char
+                    self.bold_cells[self.y][self.x] = self.bold
+                    self.italic_cells[self.y][self.x] = self.italic
                     self.x += 2 if unicodedata.east_asian_width(char) in "WF" else 1
 
     def text(self):
@@ -201,7 +241,9 @@ class Screen:
         lines = self.text().splitlines()
         assert profile in POPUP_BADGES, "unknown popup profile"
         badges = "|".join(map(re.escape, POPUP_BADGES[profile]))
-        pattern = rf'Search: .*?\s+(?:{badges})(?= |$)'
+        affordance = "(?: ▾)?" if profile == "current" else ""
+        # A dropdown glyph is part of the badge, not space-separated host chrome.
+        pattern = rf'Search: .*?\s+(?:{badges}){affordance}(?=$| (?! *▾))'
         prompts = [(y, re.search(pattern, line))
                    for y, line in enumerate(lines)]
         prompts = [(y, match) for y, match in prompts if match]

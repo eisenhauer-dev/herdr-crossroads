@@ -1176,6 +1176,9 @@ Rendering checks read current cursor/erase-updated PTY cells, not historical
 transcript substrings, and restrict evidence to the popup query and its first
 12 table lines (the fixture allows at most three ordinary root shells). They are
 text checks, not screenshots, glyph-fidelity tests or a general terminal emulator.
+For the current popup profile, the search-editing check requires the editing
+footer and a plain `MODE: PANES` badge. Navigation checks also accept
+`MODE: PANES ▾` when the mouse affordance is shown.
 Unsupported painting controls fail. The known `CSI ? 1016 $ p` pixel-mouse mode
 query is non-painting and preserves cells/cursor; an unknown mode-query regression
 still fails. Popup opening returns no pane ID: the harness

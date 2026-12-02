@@ -116,7 +116,7 @@ def read_search_escape(reader, start, query, search_lines):
             continue
         assert frame_begin >= 0.075, ("Esc resolved before its deadline", frame_begin, raw)
         assert 0.09 <= elapsed < 0.22, ("Esc transition timing", elapsed, raw)
-        assert lines[0] == expected_search_row(80, query or "f to search", "Help" if help_search else "Select"), lines
+        assert lines[0] == expected_search_row(80, query or "f to search", "Help" if help_search else "Select", browsing=True), lines
         assert "Backspace: erase" not in lines[-1] and cursor[0] is False, (lines, cursor)
         if help_search:
             assert lines[1:-1] == search_lines[1:-1] and "close keys" in lines[-1], (search_lines, lines)
@@ -252,7 +252,7 @@ def mouse_cases(binary, directory):
 
     def selecting(raw, query):
         lines, wraps, cursor = screen(raw, 120, 30, track_cursor=True)
-        return (wraps == 0 and lines[0] == expected_search_row(120, query, "Select")
+        return (wraps == 0 and lines[0] == expected_search_row(120, query, "Select", browsing=True)
                 and "?: keys" in lines[-1] and cursor[0] is False)
 
     for kitty in (False, True):
@@ -279,7 +279,7 @@ def mouse_cases(binary, directory):
             lines = popup.send(b"\x7f" * 4, expected=lambda raw: searching(raw, ""))
             lines = popup.send(b"codex", expected=lambda raw: searching(raw, "codex"))
             lines = popup.send(mouse_report(*point(lines, "Enter/Esc: panes")), expected=lambda raw: selecting(raw, "codex"))
-            assert lines[0].endswith("MODE: PANES"), lines
+            assert lines[0].endswith("MODE: PANES ▾"), lines
             # Help remains reachable from the footer; search and execute Reset Search
             # in its actual caller, without synthesizing remapped keyboard keys.
             lines = popup.send(mouse_report(*point(lines, "?: keys")), expected=lambda raw: "Keys — Panes" in screen(raw, 120, 30)[0][1])
@@ -321,7 +321,7 @@ def mouse_cases(binary, directory):
             lines = popup.send(mouse_report(*at, button=35), expected=lambda raw: "preview: terminal" in screen(raw, 120, 30)[0][0])
             assert not (directory / "theme.jsonc").exists(), "hover must not save"
             lines = popup.send(mouse_report(*at), expected=lambda raw: selecting(raw, "codex"))
-            assert lines[0].endswith("MODE: PANES"), lines
+            assert lines[0].endswith("MODE: PANES ▾"), lines
             assert json.loads((directory / "theme.jsonc").read_text())["theme"] == "terminal"
             # Keyboard Help Enter follows the same origin/action path.
             lines = popup.send(b"?", expected=lambda raw: True)
@@ -670,7 +670,7 @@ def agent_cases(binary, directory):
     def table(mode, query="f to search", selected=None, searching=False, status="all"):
         def expected(raw):
             lines, wraps, cursor = screen(raw, 120, 30, track_cursor=True)
-            return (wraps == 0 and lines[0] == expected_search_row(120, query, mode, status)
+            return (wraps == 0 and lines[0] == expected_search_row(120, query, mode, status, browsing=not searching)
                     and cursor[0] == searching
                     and (selected is None or any(line.startswith("  >") and selected in line for line in lines)))
         return expected
@@ -828,7 +828,7 @@ def agent_reconnect_case(binary, directory):
         assert any(line.startswith("  >") and "Claude" in line for line in lines), lines
         assert next(i for i, line in enumerate(lines) if "Aider" in line) < next(i for i, line in enumerate(lines) if "Claude" in line), lines
         lines = popup.send(b"s", expected=lambda raw: "New agent" in "\n".join(screen(raw, 120, 30)[0]))
-        assert lines[0] == expected_search_row(120, "f to search", "Select"), lines
+        assert lines[0] == expected_search_row(120, "f to search", "Select", browsing=True), lines
         popup.finish(b"q", expect_mouse=True)
     finally:
         update.set()
@@ -880,7 +880,7 @@ def binding_policy_cases(binary, directory):
             popup = Popup(binary, directory, {"select": {"open_search": keys}, "help": {"open_search": keys}}, kitty=kitty, width=160, height=24)
             try:
                 lines, _ = screen(popup.initial, 160, 24)
-                assert lines[0] == expected_search_row(160, f"{label} to search", "Select"), lines
+                assert lines[0] == expected_search_row(160, f"{label} to search", "Select", browsing=True), lines
                 lines = popup.send(b"?")
                 assert lines[0] == expected_search_row(160, f"{label} to search", "Help"), lines
                 assert lines[1] == "  Keys — Panes", lines
@@ -900,7 +900,7 @@ def binding_policy_cases(binary, directory):
             assert any(line.startswith("  >") and "codex" in line for line in lines), lines
             popup.send(b"fx")
             lines = popup.send(b"\r")
-            assert lines[0] == expected_search_row(80, "x", "Select") and "Backspace: erase" not in lines[-1], lines
+            assert lines[0] == expected_search_row(80, "x", "Select", browsing=True) and "Backspace: erase" not in lines[-1], lines
             popup.finish(b"q")
         finally:
             popup.abort()
@@ -922,7 +922,7 @@ def themes_help_cases(binary, directory):
                     popup.send(b"fSame")
                     popup.send(b"\r")
                     select_before = popup.send(b"j")
-                    assert select_before[0] == expected_search_row(width, "Same", "Select"), select_before
+                    assert select_before[0] == expected_search_row(width, "Same", "Select", browsing=True), select_before
                     assert any(line.startswith("  >") and line.endswith("Same") for line in select_before), select_before
                     popup.send(b"t")
                     for preview in (False, True):
@@ -1118,7 +1118,7 @@ def input_protocol_cases(binary, directory):
             for kitty in [False, True]:
                 popup = Popup(binary, directory, kitty=kitty, focus_socket=address)
                 initial, _ = screen(popup.initial, 80, 15)
-                assert initial[0] == expected_search_row(80, "f to search", "Select"), initial
+                assert initial[0] == expected_search_row(80, "f to search", "Select", browsing=True), initial
                 # Recognized modifier sequences must never focus, navigate, close,
                 # or leak their bytes into Select/Help search or theme controls.
                 modified = (b"\n", b"\x08", b"\x1bf", b"\x1b[105;5u", b"\x1b[109;5u", b"\x1b[106;3u", b"\x1b[1;5A", b"\x1b[1;3B", b"\x1b[57351;5u")
@@ -1132,7 +1132,7 @@ def input_protocol_cases(binary, directory):
                     else:
                         mode = {None: "Select", b"?": "Help", b"fx": "Select", b"?fx": "Help"}[open_key]
                         query = "x" if open_key in (b"fx", b"?fx") else "f to search"
-                        assert lines[0] == expected_search_row(80, query, mode), lines
+                        assert lines[0] == expected_search_row(80, query, mode, browsing=open_key is None), lines
                         assert ("Backspace: erase" in lines[-1]) == (query == "x"), lines
                     for sequence in modified:
                         actual = popup.send(sequence)
@@ -1152,12 +1152,12 @@ def input_protocol_cases(binary, directory):
                 assert lines[0] == expected_search_row(80, "Same", "Select") and "Backspace: erase" in lines[-1], lines
                 def arrow_complete(raw):
                     lines, _ = screen(raw, 80, 15)
-                    return lines[0] == expected_search_row(80, "Same", "Select") and "Backspace: erase" not in lines[-1] and any(line.startswith("  >") and "Claude" in line for line in lines)
+                    return lines[0] == expected_search_row(80, "Same", "Select", browsing=True) and "Backspace: erase" not in lines[-1] and any(line.startswith("  >") and "Claude" in line for line in lines)
                 start = time.monotonic()
                 lines = popup.send(b"\x1b\x1b[A", expected=arrow_complete)
                 elapsed = time.monotonic() - start
                 assert elapsed < 0.095, ("a complete double-Esc arrow must not wait for timeout", elapsed)
-                assert lines[0] == expected_search_row(80, "Same", "Select") and "Backspace: erase" not in lines[-1], lines
+                assert lines[0] == expected_search_row(80, "Same", "Select", browsing=True) and "Backspace: erase" not in lines[-1], lines
                 assert any(line.startswith("  >") and "Claude" in line for line in lines), lines
                 assert popup.child.poll() is None
                 popup.send(b"f")
@@ -1201,7 +1201,7 @@ def input_protocol_cases(binary, directory):
                 return lines[0] == expected_search_row(80, "codex", "Select") and "Backspace: erase" in lines[-1]
             def navigation_codex(raw):
                 lines, _ = screen(raw, 80, 15)
-                return lines[0] == expected_search_row(80, "codex", "Select") and "Backspace: erase" not in lines[-1]
+                return lines[0] == expected_search_row(80, "codex", "Select", browsing=True) and "Backspace: erase" not in lines[-1]
             def pane_three(raw):
                 lines, _ = screen(raw, 80, 15)
                 return any(line.startswith("  >") and "pane 3" in line for line in lines)
@@ -1218,7 +1218,7 @@ def input_protocol_cases(binary, directory):
                 assert wraps == 0 and initial[0] == expected_search_row(80, "codex", "Select") and "Backspace: erase" in initial[-1], initial
                 raw = read_frame(popup.output, expected=navigation_codex)
                 lines, wraps = screen(raw, 80, 15)
-                assert wraps == 0 and lines[0] == expected_search_row(80, "codex", "Select") and "Backspace: erase" not in lines[-1], lines
+                assert wraps == 0 and lines[0] == expected_search_row(80, "codex", "Select", browsing=True) and "Backspace: erase" not in lines[-1], lines
                 assert popup.child.poll() is None
                 popup.finish(b"q")
 

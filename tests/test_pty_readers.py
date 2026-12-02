@@ -20,6 +20,7 @@ from unittest.mock import Mock, patch
 
 import pty_keymaps
 import pty_render
+from terminal_screen import Screen, table_state
 
 DARWIN_PENDIN = 0x20000000
 
@@ -75,6 +76,31 @@ class ScreenColorTests(unittest.TestCase):
                         raw.replace(" \x1b[7m", "\x1b[7m ")):
             with self.subTest(raw=invalid), self.assertRaises(AssertionError):
                 pty_render.assert_panel_background(invalid, 80, 2)
+
+
+class TableReaderTests(unittest.TestCase):
+    def test_source_heading_is_not_a_pane_and_source_workspace_is(self):
+        lines = [
+            "  Search: tools                                       MODE: PANES ▾",
+            "  " + "─" * 76,
+            f"    {'Workspace':<28}{'Tab':<17}Agent/Pane Name",
+            "  " + "─" * 76,
+            "    \x1b[1mSource: toolchain with a long label extending into the pane column\x1b[22m",
+            f"  > {'Child tools':<28}{'Shell':<17}selected-pane",
+        ]
+        for row, panes in [
+            ("      \x1b[3mBranch: feature/a-long-label-reaching-the-pane-column\x1b[23m",
+             ("selected-pane", "other-pane")),
+            (f"    {'  Branch: tools':<28}{'Shell':<17}branch-label-pane",
+             ("selected-pane", "branch-label-pane", "other-pane")),
+        ]:
+            with self.subTest(row=row):
+                screen = Screen(rows=10, cols=80)
+                frame = lines + [row, f"    {'Source: tools':<28}{'Shell':<17}other-pane", "  " + "─" * 76]
+                screen.feed("\r\n".join(frame).encode())
+                state = table_state(screen)
+                self.assertEqual(state["panes"], panes)
+                self.assertEqual(state["selected"], (0, "selected-pane"))
 
 
 class TerminalRestorationDiagnosticsTests(unittest.TestCase):
@@ -252,8 +278,10 @@ class ModeColorFrameTests(unittest.TestCase):
             if mode is None:
                 raw += "  Themes · selected: catppuccin · preview: catppuccin · keys"
             else:
-                row = pty_render.expected_search_row(popup.width, query, mode)
+                row = pty_render.expected_search_row(popup.width, query, mode, browsing=not searching)
                 badge = {"SELECT": "MODE: PANES", "AGENT": "MODE: AGENTS [all]"}.get(mode, f"MODE: {mode}")
+                if not searching and mode in ("SELECT", "AGENT"):
+                    badge += " ▾"
                 if y:
                     raw += "  Themes · saved: catppuccin · preview: catppuccin\r\n"
                 raw += row.replace(badge, f"\x1b[7m{badge}\x1b[27m") + "\x1b[K"
@@ -528,7 +556,8 @@ class MouseReadinessTests(unittest.TestCase):
 
         def paint(query="f to search", searching=False, help_view=False, selected=0):
             names = ("pane 3", "pane 4", "pane 1", "pane 2") if query == "pane" else ("codex",) if query != "f to search" else panes
-            lines = [pty_keymaps.expected_search_row(120, query, "Help" if help_view else "Select"),
+            lines = [pty_keymaps.expected_search_row(120, query, "Help" if help_view else "Select",
+                                                     browsing=not searching),
                      "  Keys — Panes" if help_view else "  " + "─" * 116,
                      f"    {'Workspace':12} {'Tab':8} {'Agent/Pane Name':24} Status",
                      "  " + "─" * 116]
@@ -643,7 +672,7 @@ class MouseReadinessTests(unittest.TestCase):
 class ReaderEofTests(unittest.TestCase):
     def test_agent_filter_transition_waits_for_status_query_selection_and_cursor(self):
         def draw(status="idle", query="Other task", selected="codex", searching=False):
-            row = pty_render.expected_search_row(120, query, "Agent", status)
+            row = pty_render.expected_search_row(120, query, "Agent", status, browsing=not searching)
             return (f"\x1b[H\x1b[J{row}\r\n  > {selected}\x1b[?25" + ("h" if searching else "l")).encode()
 
         final = draw()
@@ -758,7 +787,8 @@ finally:
 class EscapeObservationTests(unittest.TestCase):
     @staticmethod
     def frame(searching=True, query="codex", cursor=None, help_search=False):
-        header = pty_keymaps.expected_search_row(80, query, "Help" if help_search else "Select")
+        header = pty_keymaps.expected_search_row(80, query, "Help" if help_search else "Select",
+                                                 browsing=not searching)
         footer = "  Enter/Esc: return · Backspace: erase" if searching else "q: close keys" if help_search else "q: close"
         if cursor is None:
             cursor = b"\x1b[1;16H\x1b[?25h" if searching else b"\x1b[?25l"

@@ -181,11 +181,14 @@ def assert_panel_background(raw, width, height):
     assert wraps == 0, (width, height, wraps, lines)
     assert_mode_badge_colors(raw, width, height)
     for y, row in enumerate(colors):
-        badge = re.search(r"MODE: (PANES|AGENTS \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", lines[y]) if lines[y].startswith("  Search:") else None
+        badge = MODE_BADGE.search(lines[y]) if lines[y].startswith("  Search:") else None
         for x, (_, bg) in enumerate(row):
             expected = (205, 214, 244) if badge and badge.start() <= x < badge.end() else (24, 24, 37)
             assert bg == expected, (x, y, bg, expected, lines)
     return lines
+
+
+MODE_BADGE = re.compile(r"MODE: (?:(PANES|AGENTS \[(all|blocked|done|working|idle|unknown)\])(?: ▾)?|HELP|THEMES)$")
 
 
 def assert_mode_badge_colors(raw, width, height, foreground=(205, 214, 244), background=(24, 24, 37),
@@ -195,7 +198,7 @@ def assert_mode_badge_colors(raw, width, height, foreground=(205, 214, 244), bac
     for y, line in enumerate(lines):
         if not line.startswith("  Search:"):
             continue
-        badge = re.search(r"MODE: (PANES|AGENTS \[(all|blocked|done|working|idle|unknown)\]|HELP|THEMES)$", line)
+        badge = MODE_BADGE.search(line)
         assert badge and badge.end() == width - 2, line
         active_filter = badge.group(2) not in (None, "all")
         assert active_filter == (agent_badge_colors is not None), line
@@ -207,13 +210,14 @@ def assert_mode_badge_colors(raw, width, height, foreground=(205, 214, 244), bac
             assert colors[y + 1][0] == (foreground, background), colors[y + 1][0]
 
 
-def expected_search_row(width, text, mode, agent_filter="all"):
+def expected_search_row(width, text, mode, agent_filter="all", *, browsing=False):
     # These ASCII queries fit without clipping; reserve the renderer's two-cell
     # right margin and assert the entire row, not just the query or badge.
     left = f"  Search: {text}"
     mode = mode.upper()
+    suffix = " ▾" if browsing and mode in ("SELECT", "AGENT") else ""
     mode = {"SELECT": "PANES", "AGENT": f"AGENTS [{agent_filter}]"}.get(mode, mode)
-    mode = f"MODE: {mode}"
+    mode = f"MODE: {mode}{suffix}"
     assert left.isascii() and len(left) + len(mode) + 1 <= width - 2
     return left + " " * (width - 2 - len(left) - len(mode)) + mode
 
@@ -434,7 +438,7 @@ def mode_color_cases(binary):
                             lines, wraps, cursor = screen(raw, width, height, track_cursor=True)
                             if mode is None:
                                 return lines[0].startswith("  Themes · selected:") and not any("Search:" in line for line in lines) and not cursor[0]
-                            return (lines[y] == expected_search_row(width, query, mode)
+                            return (lines[y] == expected_search_row(width, query, mode, browsing=not searching)
                                     and (cursor == (True, 10 + len(query), 0) if searching else not cursor[0]))
 
                         os.write(popup.master, key)
@@ -444,7 +448,7 @@ def mode_color_cases(binary):
                         if mode is None:
                             assert lines[0].startswith("  Themes · selected:") and not any("Search:" in line for line in lines), lines
                         else:
-                            assert lines[y] == expected_search_row(width, query, mode), lines
+                            assert lines[y] == expected_search_row(width, query, mode, browsing=not searching), lines
                             assert_mode_badge_colors(raw, width, height, foreground, background)
                     popup.finish(b"q")
                 finally:
@@ -556,7 +560,7 @@ def table_style_and_empty_cases(binary):
 
                                 def expected(raw):
                                     lines, wraps, cursor = screen(raw, width, height, track_cursor=True)
-                                    return (wraps == 0 and lines[0] == expected_search_row(width, "zzzz-not-found", mode)
+                                    return (wraps == 0 and lines[0] == expected_search_row(width, "zzzz-not-found", mode, browsing=not searching)
                                             and cursor[0] == searching and len(lines[1]) == width - 2)
 
                                 raw = read_frame(popup.output, expected=expected)
@@ -662,7 +666,7 @@ def agent_card_cases(binary):
                     lines, wraps, italics = screen(raw, popup.width, popup.height, track_italic=True)
                     cursor = screen(raw, popup.width, popup.height, track_cursor=True)[2]
                     text = query if query is not None else "" if mode == "THEMES" else "f to search"
-                    return (wraps == 0 and lines[search_y] == expected_search_row(popup.width, text, mode, status)
+                    return (wraps == 0 and lines[search_y] == expected_search_row(popup.width, text, mode, status, browsing=not searching)
                             and cursor[0] == searching
                             and any(line.startswith("  >") and selected in line for line in lines)
                             and any(title in line for line in lines)
@@ -758,7 +762,75 @@ def agent_card_cases(binary):
         ), "card navigation must not query metadata"
 
 
+def pane_context_and_mode_menu_cases(binary):
+    from pty_keymaps import Popup, mouse_report, point
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode", prefix="crossroads-pane-context-") as temporary:
+        directory = Path(temporary)
+        snapshot = json.loads((Path(__file__).parent / "fixtures/topology.json").read_text())
+        workspaces = snapshot["result"]["snapshot"]["workspaces"]
+        next(w for w in workspaces if w["workspace_id"] == "w1")["label"] = "Project Root"
+        next(w for w in workspaces if w["workspace_id"] == "w2")["label"] = "TICKET-5"
+        (directory / "snapshot.json").write_text(json.dumps(snapshot))
+        worktrees = json.dumps({"result": {"type": "worktree_list",
+            "source": {"source_workspace_id": "w1"},
+            "worktrees": [{"open_workspace_id": "w1", "branch": "develop"},
+                          {"open_workspace_id": "w2", "branch": "feature/context", "is_linked_worktree": True}]}})
+        calls = directory / "calls"
+        fake = directory / "herdr"
+        fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{calls}'\nif [ \"$*\" = 'api snapshot' ]; then cat '{directory / 'snapshot.json'}'; else printf '%s\\n' '{worktrees}'; fi\n")
+        fake.chmod(0o700)
+
+        for width, height in ((80, 15), (142, 30)):
+            popup = Popup(binary, directory, width=width, height=height)
+            try:
+                def selected(lines, italics, branch, name):
+                    marked = [y for y, line in enumerate(lines) if line.startswith("  > ")]
+                    details = [y for y, line in enumerate(lines) if line.strip().startswith("Branch:")]
+                    text = f"Branch: {branch}"
+                    return (len(marked) == 1 and details == [marked[0] + 1]
+                            and name in lines[marked[0]]
+                            and lines[details[0]].strip() == text
+                            and italics[details[0]] == [6 <= x < 6 + len(text) for x in range(width)])
+
+                def filtered(raw, name="codex", checked=None):
+                    lines, wraps, italics = screen(raw, width, height, track_italic=True)
+                    return (not wraps and lines[0] == expected_search_row(width, "TICKET", "Select", browsing=True)
+                            and sum("Source: Project Root" in line for line in lines) == 1
+                            and selected(lines, italics, "feature/context", name)
+                            and ("✓ Panes" in lines[1]) == bool(checked))
+
+                lines, _, italics = screen(popup.initial, width, height, track_italic=True)
+                assert selected(lines, italics, "develop", "Claude"), lines
+                popup.send(b"f")
+                popup.send(b"TICKET", expected=lambda raw: "Search: TICKET " in raw)
+                lines = popup.send(b"\r", expected=filtered)
+                heading = point(lines, "Source: Project Root")
+                assert popup.send(mouse_report(*heading), expected=filtered) == lines
+                lines = popup.send(b"j", expected=lambda raw: filtered(raw, "pane 2"))
+                codex = point(lines, "codex")
+                lines = popup.send(mouse_report(*codex, button=35), expected=filtered)
+                badge = point(lines, "▾")
+                lines = popup.send(mouse_report(*badge), expected=lambda raw: filtered(raw, checked=True))
+                assert popup.send(mouse_report(*heading), expected=filtered)[0].endswith("MODE: PANES ▾")
+                lines = popup.send(mouse_report(*badge), expected=lambda raw: filtered(raw, checked=True))
+                agent_choice = (lines[2].index("Agents"), 2)
+                lines = popup.send(mouse_report(*agent_choice), expected=lambda raw:
+                    screen(raw, width, height)[0][0] == expected_search_row(width, "TICKET", "Agent", browsing=True))
+                card = next(y for y, line in enumerate(lines) if line.startswith("  > codex"))
+                assert " › " in lines[card + 1] and lines[card + 2].strip() == "Branch: feature/context", lines
+                assert not any("Source: " in line for line in lines), lines
+                lines = popup.send(mouse_report(*badge), expected=lambda raw: "✓ Agents" in raw)
+                pane_choice = (lines[1].index("Panes"), 1)
+                popup.send(mouse_report(*pane_choice), expected=filtered)
+                popup.finish(b"q", expect_mouse=True)
+            finally:
+                popup.abort()
+        assert calls.read_text() == "api snapshot\nworktree list --workspace w1\n" * 2
+
+
 def main(binary):
+    pane_context_and_mode_menu_cases(binary)
     agent_card_cases(binary)
     long_empty_preview_hint_case(binary)
     table_style_and_empty_cases(binary)
@@ -791,7 +863,7 @@ def main(binary):
             assert "Claude \x1b[2m|\x1b[22m \x1b[38;2;249;226;175mworking\x1b[38;2;205;214;244m" in selected_raw, raw
             assert selected_raw.endswith("\x1b[0m\x1b[48;2;24;24;37m\x1b[K"), selected_raw
             assert "codex \x1b[2m|\x1b[22m \x1b[38;2;166;227;161midle\x1b[38;2;205;214;244m" in raw, raw
-            assert lines[0] == expected_search_row(80, "f to search", "Select") and not any("Herdr Crossroads" in line for line in lines), lines
+            assert lines[0] == expected_search_row(80, "f to search", "Select", browsing=True) and not any("Herdr Crossroads" in line for line in lines), lines
             assert lines[1].startswith("  ─") and all(header in lines[2] for header in ("Workspace", "Tab", "Agent/Pane Name")) and "Status" not in lines[2], lines
             assert lines[15-len(default_footer_lines(80))-1].startswith("  ─") and not any("│" in line or "├" in line or "▏" in line for line in lines), lines
             assert sum("┄" in line for line in lines) == 1, lines
@@ -965,7 +1037,7 @@ def main(binary):
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 15, 80, 0, 0))
             raw = frame(master, b"Search: codex")
             lines = assert_selected_background(raw, 80, 15)
-            assert lines[0] == expected_search_row(80, "codex", "Select") and any(line.startswith("  > ") and "codex" in line for line in lines), lines
+            assert lines[0] == expected_search_row(80, "codex", "Select", browsing=True) and any(line.startswith("  > ") and "codex" in line for line in lines), lines
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 15, 79, 0, 0))
             raw = frame(master, NOTICE_END)
             assert [line for line in screen(raw, 79, 15)[0] if line] == notice_lines(79, 15)
