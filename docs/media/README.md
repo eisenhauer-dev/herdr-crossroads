@@ -1,22 +1,34 @@
 # Media provenance
 
-These records describe historical captures, not current controls or release
-verification. Recorded `/` search, mode labels and footer layouts predate later
-changes; use the [current controls](../../README.md#controls). Narration and
-capture records below retain their original wording.
+The current demo shows a source build, not a released binary or a platform
+acceptance run. The [historical recording records](recordings/README.md) retain
+their original narration, bindings and layout; see the
+[current controls](../../README.md#controls) for actual defaults.
 
 ## Current movie acceptance
 
-The current [guided demo](crossroads-circular-tour.mp4), SHA-256
-`5497401d6dc418ae6bb0d7069fd397f90a2dd60d9447728bc5d86940ad4ed054`,
-has passed independent final-film review and received final user acceptance on
-2026-10-13. The user has also explicitly accepted the current movie for privacy.
-These are supplied review/acceptance decisions, not a fresh movie review by this
-documentation writer. They include the closing-credit removal, not just the
-preceding cut. See [current export provenance](recordings/guided-tour.md).
-Publication authorization remains separate; no publication was performed here.
-Missing original external captures and evidence remain missing; acceptance does
-not recreate native capture, topology or persistence proof.
+The current [Crossroads demo](crossroads-circular-tour.mp4) is 100.80 seconds
+(2,520 frames at 25 fps, H.264 High Level 4.0, 4:2:0, AAC), SHA-256
+`d118ccc8295368871c6e5c1d780324b541e7c866d3476e958aeb3c8eeb84b680`.
+The selected pane's `Branch: …` line is italic. The pause near 1:05 was
+shortened from 3.48 to 0.80 seconds without cutting speech.
+The eight-second mouse section starts at 1:22.76:
+the pointer opens the mode badge, selects Agents, then switches back to Panes.
+Only that section has new Brian narration. All earlier voice lines and their
+order are preserved. No new GitHub attachment has been published for this cut.
+
+The November cut was 95.48 seconds
+(2,380 frames at 25 fps, H.264/AAC), SHA-256
+`66fee2f320977b95d335e370ba0abe7c6b866a2c3269f8bbeec9daf4e47fab46`.
+The user approved this cut on 2026-11-25. It demonstrates the Panes and Agents
+views, live promotion of a newly blocked agent in the unfiltered list, and the
+Space round trip between the theme list and its preview without saving. Agent
+statuses in the new captures are labeled demo data. The separately labeled
+archival excerpt shows an actual GPT-6 Luna reply; no new reply was generated
+for this cut. The previous movie's independent review and privacy acceptance
+apply only to the [October guided edition](recordings/guided-tour.md).
+The [GitHub attachment](https://github.com/eisenhauer-dev/herdr-crossroads/issues/1#issuecomment-7163571383)
+used by the README was downloaded and verified byte-for-byte against that preceding cut.
 
 ## Narration use and attribution
 
@@ -25,7 +37,8 @@ ElevenLabs Free plan**, and that the planned use is noncommercial: no monetizati
 or marketing of commercial goods or services. Free/open-source software is not,
 by itself, evidence that a particular use of its demo is noncommercial.
 
-Primary sources checked on **2026-10-15**:
+Primary sources checked on **2026-10-15**; the Free-plan publication guidance
+was rechecked for the November edits:
 
 - [Publication guidance](https://help.elevenlabs.io/hc/en-us/articles/13313564601361-Can-I-publish-the-content-I-generate-on-the-platform)
   says Free output has no commercial license and requires `elevenlabs.io` or
@@ -52,7 +65,9 @@ Primary sources checked on **2026-10-15**:
   The [current model documentation](https://elevenlabs.io/docs/overview/models#multilingual-v2)
   lists Multilingual v2 as a regular previous-generation TTS model, without a beta
   designation. That supports the recorded model choice, but is not account-level
-  proof of generation-time entitlements. The [Voice Library Addendum](https://elevenlabs.io/vla),
+  proof of generation-time entitlements. The November replacement lines also
+  used Brian and Multilingual v2; the generation preflights confirmed the Free
+  plan and disabled paid overage. The [Voice Library Addendum](https://elevenlabs.io/vla),
   dated **2026-03-06**, distinguishes provider voices from user voices; terms
   §4(g) still requires necessary rights to inputs and outputs. No new voice lookup,
   account access or generation was performed, and no blanket voice-rights guarantee
@@ -62,8 +77,7 @@ The README video heading retains **Crossroads Demo - voiceover by elevenlabs.io*
 the local MP4 title metadata is **Crossroads Demo — voiceover by elevenlabs.io**.
 Both contain the required title credit. Keep that credit in the actual title of
 any separately authorized upload or redistribution; metadata alone is not a
-substitute for the hosting platform's visible title. The remote README attachment
-was not downloaded or hash-verified during this check.
+substitute for the hosting platform's visible title.
 
 The software remains MIT-licensed. That license must not be read as a grant of
 commercial reuse rights to the Free-generated narration. This records provider

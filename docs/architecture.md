@@ -23,11 +23,11 @@ ACL fix in [PR #20](https://github.com/eisenhauer-dev/herdr-crossroads/pull/20)
 updates runtime-loaded scripts only: an existing 0.3.1 binary needs no rebuild,
 but the pinned `v0.3.1` checkout lacks those updated scripts.
 
-In current source, no argument starts Select; `--agent` initializes the existing
-Agent table before the first frame. The runtime applies the launch-pane highlight,
-then reconciles it against that table's opening-snapshot membership, falling back
+In current source, no argument opens Panes; `--agent` initializes the
+Agents view before the first frame. The runtime applies the launch-pane highlight,
+then reconciles it against that view's opening-snapshot membership, falling back
 to the first visible agent pane. The manifest adds `crossroads-agent` (Linux/macOS)
-and `crossroads-agent-windows` (explicit `.exe`) without changing the Select entries
+and `crossroads-agent-windows` (explicit `.exe`) without changing the Panes entrypoint IDs
 or 90%×90% popup size. These entries need a rebuilt binary; published 0.3.1 lacks
 `--agent`. Combining `--agent` and `--setup-keybind` in either order fails before
 setup or runtime initialization. Unknown arguments otherwise remain ignored.

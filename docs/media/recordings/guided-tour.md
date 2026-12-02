@@ -1,14 +1,14 @@
 # Guided Crossroads demo provenance — 2026-10-13
 
-The current [Crossroads demo](../crossroads-circular-tour.mp4) follows Atlas Shop
+The October [Crossroads demo](https://github.com/eisenhauer-dev/herdr-crossroads/blob/2aaa3903b91570b8d3b5d676a2ccb379b1029865/docs/media/crossroads-circular-tour.mp4) follows Atlas Shop
 → linked Atlas Checkout → Checkout Editor. It replaces the
 [historical 120-second calm edition](calm-tour.md) at the same repository path;
-there is only one repository MP4. Independent final-film review passed and the
-user accepted the current revision on 2026-10-13; the user has also explicitly
-accepted the current movie for privacy. These supplied decisions cover the hash
+that path now holds a newer demo. Independent final-film review passed and the
+user accepted the October revision on 2026-10-13, including privacy. These
+supplied decisions cover the hash
 below, including closing-credit removal. They are not a fresh review by this
 documentation writer or permission to publish. See
-[current acceptance and provider terms](../README.md).
+[the current demo and provider terms](../README.md).
 
 ## Export and chronological composition
 

@@ -17,7 +17,15 @@ your session.
 
 ## Crossroads Demo - voiceover by elevenlabs.io
 
-https://github.com/user-attachments/assets/c86b3c7c-718b-4033-82f8-8910d97d7278
+[Watch the updated Crossroads demo (MP4, 1:41)](docs/media/crossroads-circular-tour.mp4)
+
+Earlier cut (1:35):
+
+https://github.com/user-attachments/assets/71d67adc-c520-4eb7-95f1-665f80a478b6
+
+The updated demo shows searching and focusing panes, switching between Panes and Agents with the mouse, watching a
+blocked agent move above unblocked agents, and previewing a theme without saving.
+It demonstrates the current source build, not the published 0.3.1 binaries.
 
 The demo uses AI-generated **ElevenLabs Free narration for noncommercial use only**.
 The software's MIT license does not grant commercial reuse rights to that narration;
@@ -29,8 +37,10 @@ see [media terms, attribution and provenance](docs/media/README.md#narration-use
 - Live, case-insensitive subsequence search without requerying or reordering Herdr topology.
 - [Linked worktrees](docs/worktrees.md) grouped beside their source workspace with `↳` and branch context.
 - Live local agent statuses, [theme previews](docs/themes.md), customizable keys, and searchable help.
-- Current source builds add Agent-only cards, direct `--agent` starts, and
-  `a`/`s` table switching; published 0.3.1 binaries do not include this feature.
+- Current source builds add the **Agents** view with live status filters and
+  blocked agents first. Open it directly with `--agent` or switch between
+  **Panes** and **Agents** with `a`/`s`. Published 0.3.1 binaries do not include
+  the Agents view.
 - **Navigation-only:** no creation, movement, renaming, or deletion of session topology.
   Only confirmation changes focus; explicitly saving a theme changes plugin-owned files.
 - Opening/searching uses local CLI/socket access and files, not network requests or updates.
@@ -324,7 +334,7 @@ command = "herdr plugin pane open --plugin herdr-crossroads --entrypoint crossro
 ```
 
 Alternatively, in a trusted local checkout, change `width` and `height` in both
-Select and Agent `[[panes]]` entries for your platform in `herdr-plugin.toml`
+the Panes and Agents `[[panes]]` entries for your platform in `herdr-plugin.toml`
 (`crossroads`/`crossroads-agent` or `crossroads-windows`/`crossroads-agent-windows`).
 
 Setup writes the default command without size flags. Herdr

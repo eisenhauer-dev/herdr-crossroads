@@ -4,9 +4,9 @@ This is the accepted movie's historical script, not a current interaction guide.
 Its narration says to search with `/`; the current default is `f`. See the
 [current controls](../../README.md#controls); no narration or movie bytes are changed here.
 
-## Current guided edition — 2026-10-13
+## Historical guided edition — 2026-10-13
 
-The [current accepted movie](crossroads-circular-tour.mp4) is **101.20 seconds**,
+The [accepted October movie](https://github.com/eisenhauer-dev/herdr-crossroads/blob/2aaa3903b91570b8d3b5d676a2ccb379b1029865/docs/media/crossroads-circular-tour.mp4) is **101.20 seconds**,
 2,530 frames at 25 fps. Independent final-film review passed and the user accepted
 the current closing-credit removal revision on 2026-10-13, with privacy acceptance
 also explicitly confirmed. See [acceptance and narration terms](README.md) and
@@ -140,7 +140,7 @@ captures; see [current provenance](recordings/guided-tour.md).
 retains the approved English storyboard, narration and production history using
 charmbracelet/vhs and ElevenLabs Free, plus the older short silent GIFs. Native popup smoke
  checks and approved Brian narration for introduction, navigation, search, worktree context, and wrap-up exist;
-the primary complete candidate is now [crossroads-circular-tour.mp4](crossroads-circular-tour.mp4),
+the primary complete candidate at this stage was `crossroads-circular-tour.mp4`,
 without burned-in subtitles, a subtitle track or a bottom editorial band.
 Its first 22 seconds are editorial project diagrams, not a Herdr UI; the actual
 host and visible CLI launch follow before the popup appears. Fresh native takes

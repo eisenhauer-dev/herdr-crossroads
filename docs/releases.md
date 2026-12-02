@@ -105,6 +105,13 @@ release has archive, checksum, provenance and link-map assets for all four targe
 - The disabled-by-default [Windows Schannel revocation workaround](installation.md#optional-windows-schannel-revocation-workaround),
   with its explicit security trade-off; it is not part of the immutable 0.3.0 installer.
 
+Current source builds also include the [Agents view](keymaps.md#agent--agent-pane-navigation),
+with agent cards, live status filtering, and blocked agents shown above unblocked
+agents. Use `--agent` for a direct start or `a`/`s` to switch between Panes and
+Agents. Space switches between the theme list and preview without saving.
+These source changes and the [new demo](../README.md#crossroads-demo---voiceover-by-elevenlabsio)
+do not update the published 0.3.1 binaries or establish native release acceptance.
+
 The [0.3.0 manual checklist](#030-manual-release-checklist) is retained as a
 historical process template, not authority to republish either release. Each new
 candidate requires its own final-tree native CI for `x86_64-unknown-linux-gnu`,

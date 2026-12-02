@@ -4,8 +4,8 @@ These captures predate the current `f` search default and later UI changes.
 Recorded keys and layouts are historical evidence; use the
 [current controls](../../../README.md#controls) for today's behavior.
 
-The current accepted movie is the approximately 1:40
-[Crossroads demo](../crossroads-circular-tour.mp4), documented in
+The accepted October 2026 movie is the approximately 1:40
+[Crossroads demo](https://github.com/eisenhauer-dev/herdr-crossroads/blob/2aaa3903b91570b8d3b5d676a2ccb379b1029865/docs/media/crossroads-circular-tour.mp4), documented in
 [guided-tour.md](guided-tour.md). Speech-matched title, pane cards and hierarchy
 animate once into the hierarchy, then blend into the complete native popup,
 pane/tab/workspace selection, linked worktree
@@ -17,12 +17,11 @@ tracks are unchanged; two separately approved guided tracks replace navigation
 and help/themes. No generation occurred during composition. All five spoken
 section gaps are 1–2 seconds. It contains no burned-in subtitles, subtitle stream or bottom
 editorial band. The user accepted the preceding cut after independent review;
-the current minor revision removes only the visible closing-card voiceover credit
+the final October revision removes only the visible closing-card voiceover credit
 and its fade-in. Attribution remains in the README video link title and movie
-metadata. Independent final-film review passed and the user accepted this current
+metadata. Independent final-film review passed and the user accepted this
 revision on 2026-10-13, with privacy acceptance also explicitly confirmed. See
-[current acceptance and narration-use conditions](../README.md); publication
-authorization remains separate. This finishing revision uses the previous
+[the current demo and narration-use conditions](../README.md). This finishing revision uses the previous
 repository export because the original external raw footage, graphics and
 evidence are missing. It adds
 0.52-second editorial blends (25 fps quantization of 0.5 seconds), a 0.702857-second
