@@ -7,6 +7,349 @@ use ratatui::buffer::CellWidth;
 use serde_json::Value;
 
 #[test]
+fn filtered_source_heading_uses_number_when_label_is_clipped_away() {
+    let mut state = ui();
+    state
+        .rows
+        .retain(|row| matches!(row.id.as_str(), "p-b" | "p-other"));
+    state.rows[0].workspace_number = 100;
+    state.rows[1].linked_worktree = true;
+    state.rows[1].worktree_source = Some(state.rows[0].workspace_id.clone());
+    state.query = "codex".into();
+    assert_eq!(state.visible(), [1]);
+
+    for (width, label, expected) in [
+        (12, "Project", "100"),
+        (16, "Project", "S… [#100]"),
+        (17, " Project", "So… [#100]"),
+        (17, "界Project", "So… [#100]"),
+        (17, "Project", "Source: P…"),
+        (18, "…Project", "Source: ……"),
+        (80, "Project", "Source: Project"),
+    ] {
+        state.rows[0].workspace = label.into();
+        let frame = state.frame_width(width);
+        assert_eq!(
+            frame.lines().nth(4),
+            Some(format!("    {expected}").as_str()),
+            "width={width}: {frame}"
+        );
+    }
+    assert_eq!(state.query, "codex");
+    assert_eq!(state.selected.as_deref(), Some("p-b"));
+}
+
+#[test]
+fn filtered_source_headings_disambiguate_only_colliding_hidden_parents() {
+    let label = "Shared parent label ".repeat(6);
+    let workspaces = [
+        ("north", u64::MAX - 2, label.trim()),
+        ("south", u64::MAX - 1, label.trim()),
+        ("west", u64::MAX, "Other project"),
+        ("unused", 0, "Other project"),
+        ("north-child", 1, "Result north"),
+        ("south-child", 2, "Result south"),
+        ("west-child", 3, "Result west"),
+    ];
+    let snapshot = serde_json::json!({"result":{"type":"session_snapshot","snapshot":{
+        "workspaces": workspaces.map(|(id, number, label)| serde_json::json!({"workspace_id":id,"number":number,"label":label})),
+        "tabs": workspaces.map(|(id, _, _)| serde_json::json!({"workspace_id":id,"tab_id":"tab","number":1,"label":"Shell"})),
+        "panes": workspaces.map(|(id, _, _)| serde_json::json!({"workspace_id":id,"tab_id":"tab","pane_id":id,"label":id})),
+        "agents": [],
+    }}});
+    let mut items = rows(&snapshot.to_string(), None, 80).unwrap();
+    for row in &mut items {
+        if let Some(parent) = row.workspace_id.strip_suffix("-child") {
+            row.linked_worktree = true;
+            row.worktree_source = Some(parent.to_owned());
+        }
+    }
+    let mut state = Ui::new(items);
+    state.popup_size = Some((80, 15));
+    state.selected = Some("south-child".into());
+    assert!(!state.frame_width(80).contains("Source:"));
+    state.query = "Result".into();
+    let frame = state.layout(80, 15, true);
+    let headings: Vec<_> = frame
+        .iter()
+        .enumerate()
+        .map(|(y, line)| (y, super::without_sgr(line)))
+        .filter(|(_, line)| line.trim_start().starts_with("Source:"))
+        .collect();
+    assert_eq!(headings.len(), 3, "{frame:?}");
+    for ((y, heading), (number, pane)) in headings.iter().zip([
+        (u64::MAX - 2, "north-child"),
+        (u64::MAX - 1, "south-child"),
+        (0, "west-child"),
+    ]) {
+        if number == 0 {
+            assert_eq!(heading.trim(), "Source: Other project");
+        } else {
+            assert!(heading.contains("…"), "{heading}");
+            assert!(heading.ends_with(&format!(" [#{number}]")), "{heading}");
+        }
+        assert!(heading.cell_width() <= 78, "{heading}");
+        assert!(frame[y + 1].contains(pane), "{frame:?}");
+        assert!(!state
+            .mouse
+            .borrow()
+            .hits
+            .iter()
+            .any(|(_, row, _, _)| row == y));
+    }
+    assert_eq!(state.query, "Result");
+    assert_eq!(state.selected.as_deref(), Some("south-child"));
+
+    let south = state
+        .rows
+        .iter_mut()
+        .find(|row| row.workspace_id == "south")
+        .unwrap();
+    south.workspace.push_str(" South");
+    let narrow = state.frame_width(80);
+    assert!(narrow.contains(&format!("[#{}]", u64::MAX - 2)), "{narrow}");
+    assert!(narrow.contains(&format!("[#{}]", u64::MAX - 1)), "{narrow}");
+    let wide = state.frame_width(160);
+    assert_eq!(wide.matches("Source: Shared parent label").count(), 2);
+    assert!(!wide.contains("[#"), "{wide}");
+    assert!(wide.contains("label South"), "{wide}");
+
+    let headings_for = |state: &mut Ui, labels: [&str; 3]| {
+        for (i, (id, label)) in ["north", "south", "west"]
+            .into_iter()
+            .zip(labels)
+            .enumerate()
+        {
+            let row = state
+                .rows
+                .iter_mut()
+                .find(|row| row.workspace_id == id)
+                .unwrap();
+            row.workspace = label.into();
+            row.workspace_number = i as u64 + 1;
+        }
+        state
+            .frame_width(80)
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("Source:"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        [
+            headings_for(&mut state, ["Project", "Project ", "Other project"]),
+            headings_for(&mut state, ["Project", "Project", "Project [#1]"]),
+            headings_for(&mut state, ["Project", "Project\u{200b}", "Other project"]),
+            headings_for(&mut state, ["Dev 👩\u{200d}💻", "Project", "Other project"]),
+            headings_for(&mut state, ["Café", "Cafe\u{0301}", "Other project"]),
+            headings_for(
+                &mut state,
+                ["Project Root", "Project\u{00a0}Root", "Other project"]
+            ),
+        ],
+        [
+            vec![
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Other project"
+            ],
+            vec![
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Project [#1] [#3]"
+            ],
+            vec![
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Other project"
+            ],
+            vec![
+                "Source: Dev 👩\u{200d}💻",
+                "Source: Project",
+                "Source: Other project"
+            ],
+            vec![
+                "Source: Café [#1]",
+                "Source: Cafe\u{0301} [#2]",
+                "Source: Other project"
+            ],
+            vec![
+                "Source: Project Root [#1]",
+                "Source: Project\u{00a0}Root [#2]",
+                "Source: Other project"
+            ],
+        ]
+    );
+    for space in ['\u{202f}', '\u{2007}'] {
+        let label = format!("Project{space}Root");
+        assert_eq!(
+            headings_for(&mut state, ["Project Root", &label, "Other project"]),
+            [
+                "Source: Project Root [#1]".to_owned(),
+                format!("Source: {label} [#2]"),
+                "Source: Other project".to_owned(),
+            ]
+        );
+    }
+    assert_eq!(
+        [
+            headings_for(&mut state, ["\u{200b}", "Project", "Other project"]),
+            headings_for(&mut state, ["\u{200b}", "\u{2060}", "[#1]"]),
+        ],
+        [
+            ["Source: [#1]", "Source: Project", "Source: Other project"],
+            ["Source: [#1]", "Source: [#2]", "Source: [#1] [#3]"],
+        ]
+    );
+    assert_eq!(
+        [
+            headings_for(&mut state, ["Project", "Project\u{034f}", "Other project"]),
+            headings_for(&mut state, ["\u{034f}", "Project", "Other project"]),
+        ],
+        [
+            [
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Other project",
+            ],
+            ["Source: [#1]", "Source: Project", "Source: Other project"],
+        ]
+    );
+    assert_eq!(
+        [
+            headings_for(&mut state, ["Project", "Project\u{fe0f}", "Other project"]),
+            headings_for(&mut state, ["\u{fe0f}", "Project", "Other project"]),
+            headings_for(
+                &mut state,
+                ["Project", "Project\u{fe0e}\u{fe0f}", "\u{180f}\u{e0100}"],
+            ),
+            headings_for(
+                &mut state,
+                [
+                    "Project Root",
+                    "Project \u{fe00}Root \u{e0100}",
+                    " \u{fe00}"
+                ],
+            ),
+            headings_for(
+                &mut state,
+                ["Heart ❤", "Heart ❤\u{fe0f}", "Heart ❤\u{fe0f}\u{200d}🔥"],
+            ),
+            headings_for(
+                &mut state,
+                ["Wave 〰", "Wave 〰\u{fe0f}", "Key 1\u{fe0f}\u{20e3}"],
+            ),
+        ],
+        [
+            [
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Other project",
+            ],
+            ["Source: [#1]", "Source: Project", "Source: Other project"],
+            [
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: [#3]",
+            ],
+            [
+                "Source: Project Root [#1]",
+                "Source: Project Root [#2]",
+                "Source: [#3]",
+            ],
+            [
+                "Source: Heart ❤",
+                "Source: Heart ❤\u{fe0f}",
+                "Source: Heart ❤\u{fe0f}\u{200d}🔥"
+            ],
+            [
+                "Source: Wave 〰",
+                "Source: Wave 〰\u{fe0f}",
+                "Source: Key 1\u{fe0f}\u{20e3}",
+            ],
+        ]
+    );
+
+    for control in ['\u{200d}', '\u{200c}'] {
+        let label = format!("Project{control}");
+        assert_eq!(
+            headings_for(
+                &mut state,
+                ["Project", &label, "Dev A\u{200c}B 👩\u{200d}💻"]
+            ),
+            [
+                "Source: Project [#1]",
+                "Source: Project [#2]",
+                "Source: Dev A\u{200c}B 👩\u{200d}💻"
+            ],
+            "U+{:04X}",
+            control as u32
+        );
+        state.query = label;
+        let matching_workspaces: Vec<_> = state
+            .visible()
+            .into_iter()
+            .map(|i| state.rows[i].workspace_id.as_str())
+            .collect();
+        assert_eq!(matching_workspaces, ["south"]);
+        state.query = "Result".into();
+    }
+
+    // The narrowest plaintext table has six cells for a source heading.
+    headings_for(&mut state, ["Project", "Project", "Other project"]);
+    state.popup_size = None;
+    for row in state.rows.iter_mut().filter(|row| !row.linked_worktree) {
+        row.workspace_number += 99;
+    }
+    let frame = state.frame_width(12);
+    let headings: Vec<_> = frame.lines().skip(4).step_by(2).take(3).collect();
+    assert_eq!(headings, ["    100", "    101", "    102"], "{frame}");
+
+    for (north, south, expected) in [
+        (1_000_000, 1_000_001, ["    ~0", "    ~1", "    102"]),
+        (
+            1_000_000_000,
+            1_000_100_000,
+            ["    ~0", "    ~1", "    102"],
+        ),
+        (
+            1_000_099_999,
+            1_000_199_999,
+            ["    ~99999", "    ~0", "    102"],
+        ),
+    ] {
+        for (id, number) in [("north", north), ("south", south)] {
+            state
+                .rows
+                .iter_mut()
+                .find(|row| row.workspace_id == id)
+                .unwrap()
+                .workspace_number = number;
+        }
+        let frame = state.frame_width(12);
+        let headings: Vec<_> = frame.lines().skip(4).step_by(2).take(3).collect();
+        assert_eq!(headings, expected, "{frame}");
+        assert_eq!(state.frame_width(12), frame);
+        assert_eq!(state.query, "Result");
+        assert_eq!(state.selected.as_deref(), Some("south-child"));
+    }
+
+    // A matching parent is not a hidden source, even when its label collides.
+    headings_for(&mut state, ["Project", "Project", "Other project"]);
+    state
+        .rows
+        .iter_mut()
+        .find(|row| row.workspace_id == "north")
+        .unwrap()
+        .pane = "Result north parent".into();
+    let frame = state.frame_width(80);
+    assert_eq!(frame.matches("Source: Project").count(), 1);
+    assert!(!frame.contains("[#"), "{frame}");
+    assert_eq!(state.selected.as_deref(), Some("south-child"));
+}
+
+#[test]
 fn long_empty_preview_search_hint_wraps_and_centers_the_complete_block() {
     let mut state = ui();
     let (keymap, errors) = crate::keymap::Keymap::parse(

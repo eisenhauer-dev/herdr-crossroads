@@ -1121,6 +1121,8 @@ fn search_text_reserves_cursor_space_even_at_tiny_widths_and_exact_boundaries() 
 
 #[test]
 fn mode_badge_inverts_active_theme_colors_without_extending_search_hits() {
+    use ratatui::buffer::CellWidth;
+
     use crate::selection::Hit;
     for index in 0..NAMES.len() {
         for (mode, search_return) in [
@@ -1157,14 +1159,19 @@ fn mode_badge_inverts_active_theme_colors_without_extending_search_hits() {
                 } else {
                     assert!(row.starts_with("  Search:"), "{row:?}");
                 }
-                assert_eq!(available, 80 - 5 - badge.len());
+                let cells = badge.cell_width() as usize;
+                assert_eq!(available, 80 - 5 - cells);
                 let hits = state.mouse.borrow();
                 assert!(hits.hits.contains(&(2, y, available, Hit::Search)));
+                let switchable = mode == Mode::Select;
+                assert_eq!(badge.ends_with(" ▾"), switchable);
                 for x in 2 + available..80 {
-                    assert!(
-                        !hits.hits.iter().any(|(left, row, width, _)| *row == y
-                            && x >= *left
-                            && x - left < *width),
+                    let hit = hits.hits.iter().find_map(|(left, row, width, hit)| {
+                        (*row == y && x >= *left && x - left < *width).then_some(hit)
+                    });
+                    assert_eq!(
+                        hit,
+                        (switchable && (3 + available..78).contains(&x)).then_some(&Hit::ModeBadge),
                         "{mode:?}: x={x}"
                     );
                 }

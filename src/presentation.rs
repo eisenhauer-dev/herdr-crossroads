@@ -146,7 +146,7 @@ impl Ui {
     }
 
     fn too_small_layout(&self, width: usize, height: usize, ansi: bool) -> Vec<String> {
-        let messages = if height <= 2 {
+        let mut messages = if height <= 2 {
             vec![
                 format!("ERROR: {width}x{height}; need 80x15."),
                 "Enlarge popup and reopen.".to_owned(),
@@ -159,6 +159,14 @@ impl Ui {
                 "  Press Enter/Esc/q to close.".to_owned(),
             ]
         };
+        if self.mode_menu_modal() {
+            let hint = "Esc: dismiss mode menu.";
+            if height == 1 {
+                messages[0] = format!("ERROR: {hint} {width}x{height}; need 80x15.");
+            } else {
+                messages[height.saturating_sub(1).min(3)] = format!("  {hint}");
+            }
+        }
         messages
             .into_iter()
             .take(height)

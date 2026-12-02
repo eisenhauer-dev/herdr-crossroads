@@ -1,7 +1,7 @@
 use crate::input::{Key, Mouse, MouseButton};
 use crate::keymap::Action;
 
-use super::{Mode, Ui};
+use super::{Mode, TableView, Ui};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Hit {
@@ -11,6 +11,8 @@ pub(crate) enum Hit {
     Action(Action),
     Search,
     Key(Key),
+    ModeBadge,
+    ModeOption(TableView),
 }
 
 #[derive(Default)]
@@ -19,12 +21,54 @@ pub(crate) struct MouseState {
     pub(crate) signature: String,
     pub(crate) scroll_max: usize,
     pub(crate) last_motion: Option<(usize, usize)>,
+    pub(crate) hovered_pane: Option<((usize, usize), String)>,
+    layout_size: Option<(usize, usize)>,
+    mode_menu: ModeMenu,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum ModeMenu {
+    #[default]
+    Closed,
+    Open,
+    DismissOnly,
 }
 
 impl Ui {
+    pub(crate) fn mode_badge_enabled(&self) -> bool {
+        self.mode == Mode::Select
+            && self.keymap.mouse_enabled
+            && self.popup_size.is_some_and(|(w, h)| w >= 80 && h >= 15)
+            && !self.configuration_failed()
+    }
+
+    pub(crate) fn mode_menu_open(&self) -> bool {
+        self.mode_badge_enabled() && self.mouse.borrow().mode_menu == ModeMenu::Open
+    }
+
+    pub(crate) fn mode_menu_modal(&self) -> bool {
+        self.mouse.borrow().mode_menu != ModeMenu::Closed
+    }
+
+    pub(crate) fn close_mode_menu(&self) {
+        let mut mouse = self.mouse.borrow_mut();
+        mouse.mode_menu = ModeMenu::Closed;
+        mouse.hits.clear();
+    }
+
+    pub(super) fn mode_menu_key(&self, key: Key) -> bool {
+        if !self.mode_menu_modal() {
+            return false;
+        }
+        if key == Key::Esc {
+            self.close_mode_menu();
+        }
+        true
+    }
+
     fn mouse_signature(&self) -> String {
         format!(
-            "{:?}:{:?}:{:?}:{:?}:{:?}:{:?}:{:?}:{}:{}:{}:{:?}:{}:{:?}:{:?}",
+            "{:?}:{:?}:{:?}:{:?}:{:?}:{:?}:{:?}:{}:{}:{}:{:?}:{}:{}:{:?}:{:?}",
             self.mode,
             self.table_view,
             self.agent_status_filter,
@@ -37,6 +81,7 @@ impl Ui {
             self.theme_table_preview,
             self.popup_size,
             self.hint_scroll.get(),
+            self.keymap.mouse_enabled,
             self.rows
                 .iter()
                 .map(|r| (
@@ -49,6 +94,8 @@ impl Ui {
                     &r.pane,
                     &r.agent,
                     &r.agent_metadata,
+                    &r.worktree_source,
+                    r.linked_worktree,
                 ))
                 .collect::<Vec<_>>(),
             (
@@ -60,9 +107,15 @@ impl Ui {
     }
 
     pub(crate) fn begin_mouse_layout(&self) {
-        let signature = self.mouse_signature();
         let mut mouse = self.mouse.borrow_mut();
-        mouse.signature = signature;
+        if mouse.layout_size != self.popup_size {
+            // The terminal can deliver a pre-resize press even after repaint.
+            if mouse.mode_menu == ModeMenu::Open {
+                mouse.mode_menu = ModeMenu::DismissOnly;
+            }
+            mouse.hovered_pane = None;
+            mouse.layout_size = self.popup_size;
+        }
         mouse.hits.clear();
         mouse.scroll_max = 0;
     }
@@ -91,6 +144,25 @@ impl Ui {
     }
 
     pub(crate) fn mouse_input(&mut self, event: Mouse) -> Option<String> {
+        if self.mode_menu_modal() {
+            if event.button == MouseButton::Left {
+                let option = match (self.mode_menu_open() && self.mouse_layout_current())
+                    .then(|| self.hit_at(event))
+                    .flatten()
+                {
+                    Some(Hit::ModeOption(view)) => Some(view),
+                    _ => None,
+                };
+                self.close_mode_menu();
+                if let Some(view) = option.filter(|view| *view != self.table_view) {
+                    return self.action(match view {
+                        TableView::Select => Action::OpenSelect,
+                        TableView::Agent => Action::OpenAgent,
+                    });
+                }
+            }
+            return None;
+        }
         if !self.keymap.mouse_enabled {
             return None;
         }
@@ -101,7 +173,7 @@ impl Ui {
         if event.button == MouseButton::Release {
             return None;
         }
-        if self.mouse.borrow().signature != self.mouse_signature() {
+        if !self.mouse_layout_current() {
             return None;
         }
         let agent_cards = self.table_view == super::TableView::Agent
@@ -115,6 +187,7 @@ impl Ui {
             mouse.last_motion = Some((event.x, event.y));
         }
         if matches!(event.button, MouseButton::WheelUp | MouseButton::WheelDown) {
+            self.mouse.borrow_mut().hovered_pane = None;
             if agent_cards {
                 self.mouse.borrow_mut().last_motion = Some((event.x, event.y));
             }
@@ -138,34 +211,55 @@ impl Ui {
             self.follow_selection = false;
             return None;
         }
-        let target = self
-            .mouse
-            .borrow()
-            .hits
-            .iter()
-            .rev()
-            .find_map(|(x, y, width, target)| {
-                (*y == event.y && event.x >= *x && event.x - *x < *width).then(|| target.clone())
-            });
+        let target = self.hit_at(event);
+        let point = (event.x, event.y);
+        {
+            let mut mouse = self.mouse.borrow_mut();
+            if let Some((at, id)) = &mouse.hovered_pane {
+                if *at != point {
+                    mouse.hovered_pane = None;
+                } else if event.button == MouseButton::Motion
+                    || !matches!(&target, Some(Hit::Pane(pane)) if pane == id)
+                {
+                    // A hover can reflow rows under a stationary pointer.
+                    return None;
+                }
+            }
+        }
         let target = target?;
         let activate = event.button == MouseButton::Left;
         let result = match &target {
             Hit::Pane(id) => {
-                if !self.visible().iter().any(|&i| self.rows[i].id == *id) {
-                    return None;
-                }
+                let visible = self.visible();
+                let &next = visible.iter().find(|&&i| self.rows[i].id == *id)?;
+                let current = self.selected_index(&visible);
+                let reflow = !agent_cards
+                    && Some(next) != current
+                    && (self.rows[next].agent_metadata.branch.is_some()
+                        || current.is_some_and(|i| self.rows[i].agent_metadata.branch.is_some()));
                 self.theme_error = None;
                 self.auto_toast = None;
                 self.selected = Some(id.clone());
-                if agent_cards {
+                if agent_cards || reflow {
                     self.follow_selection = true;
                 }
                 if activate {
                     self.mode = Mode::Select;
                     self.action(Action::FocusPane)
+                } else if reflow {
+                    let mut mouse = self.mouse.borrow_mut();
+                    mouse.hovered_pane = Some((point, id.clone()));
+                    mouse.hits.clear();
+                    return None;
                 } else {
                     None
                 }
+            }
+            Hit::ModeBadge if activate => {
+                let mut mouse = self.mouse.borrow_mut();
+                mouse.mode_menu = ModeMenu::Open;
+                mouse.hits.clear();
+                return None;
             }
             Hit::Theme(index) => {
                 let previous = self.theme_cursor;
@@ -205,13 +299,24 @@ impl Ui {
             }
             _ => None,
         };
-        if agent_cards && self.mouse.borrow().signature != self.mouse_signature() {
+        if !self.mouse_layout_current() {
             self.mouse.borrow_mut().hits.clear();
-            return result;
         }
-        let signature = self.mouse_signature();
-        let mut mouse = self.mouse.borrow_mut();
-        mouse.signature = signature;
         result
+    }
+
+    fn mouse_layout_current(&self) -> bool {
+        self.mouse.borrow().signature == self.mouse_signature()
+    }
+
+    fn hit_at(&self, event: Mouse) -> Option<Hit> {
+        self.mouse
+            .borrow()
+            .hits
+            .iter()
+            .rev()
+            .find_map(|(x, y, width, target)| {
+                (*y == event.y && event.x >= *x && event.x - *x < *width).then(|| target.clone())
+            })
     }
 }

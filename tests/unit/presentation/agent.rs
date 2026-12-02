@@ -277,7 +277,8 @@ fn agent_filtered_badge_uses_the_status_fill_and_restores_theme_colors() {
                 }
                 let frame = state.terminal_frame(80, 15);
                 let line = frame.split("\r\n").next().unwrap();
-                let badge = format!("MODE: AGENTS [{status}]");
+                let suffix = if editing { "" } else { " ▾" };
+                let badge = format!("MODE: AGENTS [{status}]{suffix}");
                 let reset = sgr_fg(theme.text);
                 if let Color::Rgb(r, g, b) = color {
                     let fill = format!("\x1b[48;2;{r};{g};{b}m");
@@ -303,7 +304,7 @@ fn agent_filtered_badge_uses_the_status_fill_and_restores_theme_colors() {
             state.key(Key::Esc);
         }
         state.key(Key::Char('a'));
-        assert!(state.layout(80, 15, true)[0].ends_with("\x1b[7mMODE: AGENTS [all]\x1b[27m"));
+        assert!(state.layout(80, 15, true)[0].ends_with("\x1b[7mMODE: AGENTS [all] ▾\x1b[27m"));
     }
 }
 

@@ -30,6 +30,33 @@ fn contrast_text(r: u8, g: u8, b: u8) -> Color {
     Color::Rgb(value, value, value)
 }
 
+// Preserve the styled cells left of the overlay (layout lines contain only SGR).
+fn overlay_prefix(line: &str, end: usize) -> String {
+    let mut prefix = String::new();
+    let mut used = 0;
+    'runs: for (i, run) in line.split('\x1b').enumerate() {
+        let text = if i == 0 {
+            run
+        } else {
+            let (sgr, text) = run.split_once('m').expect("layout emits only SGR");
+            prefix.push('\x1b');
+            prefix.push_str(sgr);
+            prefix.push('m');
+            text
+        };
+        for grapheme in Span::raw(text).styled_graphemes(Style::default()) {
+            let cells = grapheme.symbol.cell_width() as usize;
+            if used + cells > end {
+                break 'runs;
+            }
+            used += cells;
+            prefix.push_str(grapheme.symbol);
+        }
+    }
+    prefix.push_str(&" ".repeat(end - used));
+    prefix
+}
+
 impl Ui {
     pub(crate) fn search_prompt_geometry(&self, width: usize) -> (String, usize) {
         let badge = match if self.mode == Mode::Search {
@@ -44,13 +71,61 @@ impl Ui {
             Mode::Help => "MODE: HELP",
             Mode::Themes => "MODE: THEMES",
         };
-        let badge = if badge == "MODE: AGENTS" {
+        let mut badge = if badge == "MODE: AGENTS" {
             format!("{badge} [{}]", self.agent_status_filter.unwrap_or("all"))
         } else {
             badge.to_owned()
         };
-        let available = width.saturating_sub(4 + badge.len() + 1);
+        if self.mode_badge_enabled() {
+            badge.push_str(" ▾");
+        }
+        let available = width.saturating_sub(4 + badge.cell_width() as usize + 1);
         (badge, available)
+    }
+
+    pub(super) fn mode_badge_and_menu(&self, lines: &mut [String], width: usize) {
+        if !self.mode_badge_enabled() {
+            return;
+        }
+        let (badge, available) = self.search_prompt_geometry(width);
+        self.hit(
+            3 + available,
+            0,
+            badge.cell_width() as usize,
+            Hit::ModeBadge,
+        );
+        if lines.len() < 3 || !self.mode_menu_modal() {
+            return;
+        }
+        if !self.mode_menu_open() {
+            let hint = " Click or Esc: dismiss mode menu ";
+            let left = width - 2 - hint.len();
+            lines[1] = format!("{}\x1b[7m{hint}\x1b[0m", overlay_prefix(&lines[1], left));
+            return;
+        }
+        let menu_width = 12;
+        let left = width - 2 - menu_width;
+        let theme = self.theme();
+        for (option, (view, label)) in [(TableView::Select, "Panes"), (TableView::Agent, "Agents")]
+            .into_iter()
+            .enumerate()
+        {
+            let y = option + 1;
+            let check = if self.table_view == view { "✓" } else { " " };
+            let text = format!(" {check} {label}");
+            let padding = " ".repeat(menu_width - text.cell_width() as usize);
+            lines[y] = format!(
+                "{}\x1b[0m{}{}\x1b[7m{text}{padding}\x1b[0m",
+                overlay_prefix(&lines[y], left),
+                if theme.background == Color::Reset {
+                    String::new()
+                } else {
+                    sgr_bg(theme.background)
+                },
+                sgr_fg(theme.text)
+            );
+            self.hit(left, y, menu_width, Hit::ModeOption(view));
+        }
     }
 
     pub(crate) fn search_text(&self, query: &str, width: usize) -> String {

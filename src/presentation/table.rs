@@ -7,12 +7,139 @@ use ratatui::{
         Block, Borders, Paragraph, Row as TableRow, StatefulWidget, Table, TableState, Widget,
     },
 };
+use std::collections::{HashMap, HashSet};
+use unicode_general_category::{get_general_category, GeneralCategory};
+use unicode_normalization::UnicodeNormalization;
 
 use super::{clipped, columns, marked_color, sgr_bg, sgr_fg};
 use crate::keymap::Context;
 use crate::search::{match_positions, matches_field};
 use crate::selection::{Hit, Mode, TableView, Ui};
 use crate::theme::Theme;
+use crate::topology::Row;
+
+enum WorkspaceBoundary<'a> {
+    Source(&'a Row),
+    Divider { inset: bool },
+}
+
+fn source_headings<'a>(sources: &HashMap<&'a str, &Row>, limit: usize) -> HashMap<&'a str, String> {
+    // Unicode 17.0 PropList: Variation_Selector characters.
+    let variation_selector = |c| {
+        matches!(
+            c,
+            '\u{180b}'..='\u{180d}' | '\u{180f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}'
+        )
+    };
+    let title = |row: &Row, numbered: bool| {
+        let workspace = row.workspace.replace('\u{034f}', "");
+        let mut label = String::new();
+        for grapheme in Span::raw(workspace.as_str()).styled_graphemes(Style::default()) {
+            if grapheme.symbol.chars().all(|c| {
+                get_general_category(c) == GeneralCategory::Format || variation_selector(c)
+            }) {
+                continue;
+            }
+            let mut previous: Option<char> = None;
+            for c in grapheme.symbol.chars() {
+                // Only #, * and digits are ASCII bases for emoji/text variants.
+                // Keep non-ASCII variants: glyphs can differ without changing width.
+                if (variation_selector(c) && previous.is_some_and(char::is_whitespace))
+                    || (matches!(c, '\u{fe0e}' | '\u{fe0f}')
+                        && previous.is_some_and(|base| {
+                            base.is_ascii() && !matches!(base, '#' | '*' | '0'..='9')
+                        }))
+                {
+                    continue;
+                }
+                label.push(c);
+                previous = Some(c);
+            }
+        }
+        let label = label
+            .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '\u{200c}' | '\u{200d}'));
+        const PREFIX: &str = "Source: ";
+        let full = format!("{PREFIX}{label}");
+        if !numbered && !label.is_empty() {
+            let text = clipped(&full, limit);
+            if text == full
+                || text
+                    .strip_prefix(PREFIX)
+                    .and_then(|shown| shown.strip_suffix('…'))
+                    .is_some_and(|shown| shown.trim().cell_width() > 0)
+            {
+                return (text, false);
+            }
+        }
+        let suffix = format!(" [#{}]", row.workspace_number);
+        let text = if suffix.len() > limit {
+            clipped(&row.workspace_number.to_string(), limit)
+        } else {
+            let prefix = clipped(full.trim_end(), limit - suffix.len());
+            format!("{prefix}{suffix}")
+        };
+        (text, true)
+    };
+    let key = |text: &str| {
+        text.nfc()
+            .map(|c| match c {
+                '\u{00a0}' | '\u{2007}' | '\u{202f}' => ' ',
+                _ => c,
+            })
+            .collect::<String>()
+    };
+    let mut headings: HashMap<_, _> = sources
+        .iter()
+        .map(|(&id, row)| (id, title(row, false)))
+        .collect();
+    let collisions = loop {
+        let mut seen = HashSet::new();
+        let collisions: HashSet<_> = headings
+            .values()
+            .map(|(text, _)| key(text))
+            .filter(|text| !seen.insert(text.clone()))
+            .collect();
+        let mut changed = false;
+        for (&id, (text, numbered)) in &mut headings {
+            if !*numbered && collisions.contains(&key(text)) {
+                (*text, *numbered) = title(sources[id], true);
+                changed = true;
+            }
+        }
+        // Adding a suffix can collide with a literal label. Keep promoting
+        // unnumbered headings until no further heading needs a number.
+        if !changed {
+            break collisions;
+        }
+    };
+    if limit > 0 && !collisions.is_empty() {
+        // Only still-colliding numbered headings use the reserved "~" prefix.
+        let mut compact: Vec<_> = headings
+            .iter_mut()
+            .filter(|(_, (text, _))| collisions.contains(&key(text)))
+            .map(|(&id, (text, _))| (sources[id].workspace_number, id, text))
+            .collect();
+        compact.sort_unstable_by_key(|&(number, id, _)| (number, id));
+        let capacity = 10u64.pow((limit - 1).min(19) as u32);
+        let mut used = HashSet::new();
+        for (number, _, text) in compact {
+            let start = number % capacity;
+            // Try each candidate at most once; a free one must appear
+            // within one more attempt than the number of occupied aliases.
+            if let Some(alias) = (start..capacity)
+                .chain(0..start)
+                .take(used.len() + 1)
+                .find(|alias| used.insert(*alias))
+            {
+                *text = format!("~{alias}");
+            }
+        }
+    }
+    headings
+        .into_iter()
+        .map(|(id, (text, _))| (id, text))
+        .collect()
+}
 
 impl Ui {
     pub(super) fn table_layout(&self, width: usize, height: usize, ansi: bool) -> Vec<String> {
@@ -84,14 +211,64 @@ impl Ui {
                     + usize::from(header_rule),
             );
             let selected_at = visible.iter().position(|i| Some(*i) == selected);
+            let sources: HashMap<_, _> =
+                if self.table_view == TableView::Select && !self.query.is_empty() && available >= 2
+                {
+                    let visible_ids: HashSet<_> = visible
+                        .iter()
+                        .map(|&i| self.rows[i].workspace_id.as_str())
+                        .collect();
+                    let source_ids: HashSet<_> = visible
+                        .iter()
+                        .filter_map(|&i| self.rows[i].worktree_source.as_deref())
+                        .collect();
+                    self.rows
+                        .iter()
+                        .map(|row| (row.workspace_id.as_str(), row))
+                        .filter(|(id, _)| source_ids.contains(id) && !visible_ids.contains(id))
+                        .collect()
+                } else {
+                    HashMap::new()
+                };
+            let source = |i: usize| {
+                let id = self.rows[i].worktree_source.as_deref()?;
+                sources.get(id).copied()
+            };
+            let show_source_context = !sources.is_empty();
+            let source_headings = source_headings(&sources, table_limit.saturating_sub(2));
+            let boundary = |start: usize, at: usize| {
+                let i = visible[at];
+                let previous = (at > start).then(|| visible[at - 1]);
+                if let Some(parent) = source(i) {
+                    if previous.and_then(source).map(|row| &row.workspace_id)
+                        != Some(&parent.workspace_id)
+                    {
+                        return Some(WorkspaceBoundary::Source(parent));
+                    }
+                }
+                let row = &self.rows[i];
+                let previous = &self.rows[previous?];
+                (previous.workspace_id != row.workspace_id).then(|| WorkspaceBoundary::Divider {
+                    inset: row.linked_worktree
+                        && (!show_source_context
+                            || row.worktree_source.as_deref().is_some_and(|parent| {
+                                previous.workspace_id == parent
+                                    || previous.worktree_source.as_deref() == Some(parent)
+                            })),
+                })
+            };
+            let branch = selected
+                .filter(|&i| {
+                    self.table_view == TableView::Select
+                        && !self.rows[i].agent_metadata.repository_key_conflict
+                        && available >= 2 + usize::from(source(i).is_some())
+                })
+                .and_then(|i| self.rows[i].agent_metadata.branch.as_deref());
             let span = |start: usize, end: usize| {
                 (start..=end)
                     .map(|at| {
-                        1 + usize::from(
-                            at > start
-                                && self.rows[visible[at - 1]].workspace_id
-                                    != self.rows[visible[at]].workspace_id,
-                        )
+                        1 + usize::from(boundary(start, at).is_some())
+                            + usize::from(branch.is_some() && Some(at) == selected_at)
                     })
                     .sum::<usize>()
             };
@@ -112,6 +289,7 @@ impl Ui {
             }
             if let Some(at) = selected_at.filter(|_| !ansi || self.follow_selection) {
                 if ansi
+                    && self.mouse.borrow().hovered_pane.is_none()
                     && !self
                         .last_selected_at
                         .get()
@@ -202,6 +380,10 @@ impl Ui {
             let mut table_rows = Vec::new();
             let mut separator_rows = Vec::new();
             let mut pane_hits = Vec::new();
+            let mut headings = Vec::new();
+            let mut selected_row = None;
+            let mut detail = None;
+            let body_top = if short { 1 } else { 2 };
             if header_rule {
                 separator_rows.push((2, false));
                 table_rows.push(TableRow::new(vec![""; 4]));
@@ -209,21 +391,13 @@ impl Ui {
             for (position, &i) in shown.iter().enumerate() {
                 let row = &self.rows[i];
                 let previous = position.checked_sub(1).map(|at| &self.rows[shown[at]]);
-                if previous.is_some_and(|prev| prev.workspace_id != row.workspace_id) {
-                    separator_rows.push((
-                        table_rows.len() + if short { 1 } else { 2 },
-                        row.linked_worktree,
-                    ));
-                    table_rows.push(TableRow::new(vec![
-                        "";
-                        if separate_status {
-                            4
-                        } else if context {
-                            3
-                        } else {
-                            1
-                        }
-                    ]));
+                if let Some(boundary) = boundary(start, start + position) {
+                    let y = body_top + table_rows.len();
+                    match boundary {
+                        WorkspaceBoundary::Source(parent) => headings.push((y, parent)),
+                        WorkspaceBoundary::Divider { inset } => separator_rows.push((y, inset)),
+                    }
+                    table_rows.push(TableRow::new([""]));
                 }
                 let workspace =
                     if previous.is_some_and(|prev| prev.workspace_id == row.workspace_id) {
@@ -315,8 +489,17 @@ impl Ui {
                         Style::default().fg(self.status_colors.themed(&row.status, theme)),
                     )));
                 }
-                pane_hits.push((table_rows.len() + if short { 1 } else { 2 }, row.id.clone()));
+                let y = body_top + table_rows.len();
+                pane_hits.push((y, row.id.clone()));
+                if Some(i) == selected {
+                    selected_row = Some(table_rows.len());
+                }
                 table_rows.push(TableRow::new(cells));
+                if let Some(branch) = branch.filter(|_| Some(i) == selected) {
+                    detail = Some((y + 1, branch));
+                    pane_hits.push((y + 1, row.id.clone()));
+                    table_rows.push(TableRow::new([""]));
+                }
             }
             let empty = visible.is_empty();
             let mut text_lines = Vec::new();
@@ -430,15 +613,6 @@ impl Ui {
                         Span::styled(header, Style::default().add_modifier(Modifier::ITALIC))
                     })));
                 }
-                let selected_row = shown.iter().position(|&i| Some(i) == selected).map(|at| {
-                    at + usize::from(header_rule)
-                        + shown[..=at]
-                            .windows(2)
-                            .filter(|pair| {
-                                self.rows[pair[0]].workspace_id != self.rows[pair[1]].workspace_id
-                            })
-                            .count()
-                });
                 let mut state = TableState::default().with_selected(selected_row);
                 StatefulWidget::render(table, area, &mut buffer, &mut state);
                 if empty {
@@ -460,9 +634,35 @@ impl Ui {
                     }
                 }
                 for y in 0..area.height {
-                    let selected_line = ansi
-                        && selected_row
-                            .is_some_and(|at| y as usize == at + if short { 1 } else { 2 });
+                    let y_at = y as usize;
+                    if let Some((_, parent)) = headings.iter().find(|(at, _)| *at == y_at) {
+                        let title = &source_headings[parent.workspace_id.as_str()];
+                        lines.push(if ansi {
+                            format!("{table_margin}  \x1b[1m{title}\x1b[22m")
+                        } else {
+                            format!("{table_margin}  {title}")
+                        });
+                        continue;
+                    }
+                    if let Some((_, branch)) = detail.filter(|(at, _)| *at == y_at) {
+                        let text =
+                            clipped(&format!("Branch: {branch}"), table_limit.saturating_sub(4));
+                        lines.push(if ansi {
+                            let fill = if legacy {
+                                "\x1b[48;5;236m".to_owned()
+                            } else {
+                                sgr_bg(theme.selection)
+                            };
+                            let padding = " "
+                                .repeat(table_limit.saturating_sub(4 + text.cell_width() as usize));
+                            format!("{table_margin}{fill}    \x1b[3m{text}\x1b[23m{padding}\x1b[0m")
+                        } else {
+                            format!("{table_margin}    {text}")
+                        });
+                        continue;
+                    }
+                    let selected_line =
+                        ansi && selected_row.is_some_and(|at| y_at == at + body_top);
                     let mut content = String::new();
                     let mut x = 0;
                     let mut foreground = None;
@@ -596,6 +796,9 @@ impl Ui {
                 lines.push(aligned(footer));
                 self.search_edit_hits(lines.len() - 1, footer);
             }
+        }
+        if ansi {
+            self.mode_badge_and_menu(&mut lines, width);
         }
         lines
     }

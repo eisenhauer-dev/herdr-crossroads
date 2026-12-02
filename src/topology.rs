@@ -38,13 +38,14 @@ pub(super) fn entries<'a>(snapshot: &'a Value, name: &str) -> io::Result<&'a [Va
         })
 }
 
-// Optional snapshot metadata used only by Agent search, not Select's columns.
+// Optional display metadata. Only Agents searches these fields.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct AgentMetadata {
     pub(super) title: Option<String>,
     pub(super) repository: Option<(String, String)>, // Explicit repository key and name.
     pub(super) branch: Option<String>,
     repository_key: Option<String>, // Retain identity even when the name is missing.
+    pub(super) repository_key_conflict: bool,
 }
 
 fn optional_text(value: &Value) -> Option<String> {
@@ -67,8 +68,10 @@ fn consistent<T: Eq>(mut values: impl Iterator<Item = T>) -> Option<T> {
 pub(super) struct Row {
     pub(super) id: String,
     pub(super) workspace_id: String,
+    pub(super) workspace_number: u64,
     pub(super) workspace: String,
     pub(super) linked_worktree: bool,
+    pub(super) worktree_source: Option<String>,
     pub(super) tab: String,
     pub(super) pane: String,
     pub(super) agent: String,
@@ -171,8 +174,10 @@ pub(super) fn rows(response: &str, own_pane: Option<&str>, _width: usize) -> io:
             Row {
                 id: id.to_owned(),
                 workspace_id: workspace_id.to_owned(),
+                workspace_number: wn,
                 workspace: workspace_name,
                 linked_worktree: false,
+                worktree_source: None,
                 tab: tab_name,
                 pane: pane_name,
                 agent: clean(agent_name),
@@ -191,6 +196,7 @@ pub(super) fn rows(response: &str, own_pane: Option<&str>, _width: usize) -> io:
                     repository_key: unique_workspace
                         .then(|| optional_text(&workspace["worktree"]["repo_key"]))
                         .flatten(),
+                    repository_key_conflict: false,
                 },
                 metadata_workspace_unique: unique_workspace,
             },
@@ -202,9 +208,21 @@ pub(super) fn rows(response: &str, own_pane: Option<&str>, _width: usize) -> io:
 
 pub(super) fn annotate_worktrees(rows: &mut [Row], executable: &std::ffi::OsStr, bounded: bool) {
     let workspace_ids: Vec<String> = rows.iter().map(|row| row.workspace_id.clone()).collect();
+    let source_keys: HashMap<_, _> = rows
+        .iter()
+        .filter(|row| row.metadata_workspace_unique)
+        .map(|row| {
+            (
+                row.workspace_id.clone(),
+                row.agent_metadata.repository_key.clone(),
+            )
+        })
+        .collect();
     let mut covered = HashSet::new();
     let mut annotated = HashSet::new();
     let mut links = Vec::new();
+    let mut sources: HashMap<String, Vec<Option<String>>> = HashMap::new();
+    let mut response_source_keys: HashMap<String, Vec<String>> = HashMap::new();
     let mut metadata: HashMap<String, Vec<AgentMetadata>> = HashMap::new();
     let mut ambiguous = HashSet::new();
     for workspace_id in &workspace_ids {
@@ -230,6 +248,18 @@ pub(super) fn annotate_worktrees(rows: &mut [Row], executable: &std::ffi::OsStr,
         let Some(worktrees) = data["result"]["worktrees"].as_array() else {
             continue;
         };
+        let source = &data["result"]["source"];
+        let source_id = source["source_workspace_id"].as_str();
+        let source_key = optional_text(&source["repo_key"]);
+        if let (Some(id), Some(key)) = (
+            source_id.filter(|id| !id.trim().is_empty()),
+            source_key.as_ref(),
+        ) {
+            response_source_keys
+                .entry(id.to_owned())
+                .or_default()
+                .push(key.clone());
+        }
         for entry in worktrees {
             let Some(open_id) = entry["open_workspace_id"].as_str() else {
                 continue;
@@ -246,23 +276,31 @@ pub(super) fn annotate_worktrees(rows: &mut [Row], executable: &std::ffi::OsStr,
             {
                 ambiguous.insert(open_id.to_owned());
             } else {
+                sources.entry(open_id.to_owned()).or_default().push(
+                    (entry["is_linked_worktree"] == true)
+                        .then_some(source_id)
+                        .flatten()
+                        .filter(|source| !source.trim().is_empty() && *source != open_id)
+                        .map(str::to_owned),
+                );
                 metadata
                     .entry(open_id.to_owned())
                     .or_default()
                     .push(AgentMetadata {
                         title: None,
-                        repository: repository(&data["result"]["source"]),
-                        repository_key: optional_text(&data["result"]["source"]["repo_key"]),
+                        repository: repository(source),
+                        repository_key: source_key.clone(),
                         branch: (entry["is_detached"] != true)
                             .then(|| optional_text(&entry["branch"]))
                             .flatten(),
+                        repository_key_conflict: false,
                     });
             }
             covered.insert(open_id.to_owned());
             if entry["is_linked_worktree"] != true || !annotated.insert(open_id.to_owned()) {
                 continue;
             }
-            if let Some(source) = data["result"]["source"]["source_workspace_id"].as_str() {
+            if let Some(source) = source_id {
                 links.push((open_id.to_owned(), source.to_owned()));
             }
             for row in rows.iter_mut().filter(|row| row.workspace_id == open_id) {
@@ -279,25 +317,46 @@ pub(super) fn annotate_worktrees(rows: &mut [Row], executable: &std::ffi::OsStr,
             row.agent_metadata.repository = None;
             row.agent_metadata.branch = None;
         } else if let Some(candidates) = metadata.get(&row.workspace_id) {
-            let keys_agree = consistent(
-                row.agent_metadata.repository_key.iter().chain(
-                    candidates
-                        .iter()
-                        .filter_map(|candidate| candidate.repository_key.as_ref()),
-                ),
-            )
-            .is_some();
-            row.agent_metadata.repository = if keys_agree {
-                consistent(
+            let mut keys = row.agent_metadata.repository_key.iter().chain(
+                candidates
+                    .iter()
+                    .filter_map(|candidate| candidate.repository_key.as_ref()),
+            );
+            let first_key = keys.next();
+            let key_conflict = first_key.is_some_and(|first| keys.any(|key| key != first));
+            row.agent_metadata.repository_key_conflict = key_conflict;
+            if key_conflict {
+                row.agent_metadata.repository = None;
+            } else {
+                row.worktree_source = sources
+                    .get(&row.workspace_id)
+                    .and_then(|sources| consistent(sources.iter()))
+                    .and_then(Option::as_ref)
+                    .filter(|source| !ambiguous.contains(*source))
+                    .filter(|source| {
+                        source_keys.get(*source).is_some_and(|snapshot_key| {
+                            let parent_candidates = metadata
+                                .get(*source)
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|candidate| candidate.repository_key.as_ref());
+                            let mut keys = first_key
+                                .into_iter()
+                                .chain(snapshot_key)
+                                .chain(response_source_keys.get(*source).into_iter().flatten())
+                                .chain(parent_candidates);
+                            keys.next().is_none_or(|first| keys.all(|key| key == first))
+                        })
+                    })
+                    .cloned();
+                row.agent_metadata.repository = consistent(
                     row.agent_metadata.repository.take().into_iter().chain(
                         candidates
                             .iter()
                             .filter_map(|candidate| candidate.repository.clone()),
                     ),
-                )
-            } else {
-                None
-            };
+                );
+            }
             row.agent_metadata.branch =
                 consistent(candidates.iter().map(|candidate| candidate.branch.clone())).flatten();
         }

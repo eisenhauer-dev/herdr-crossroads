@@ -273,6 +273,10 @@ impl Ui {
     }
 
     fn keyboard(&mut self, key: Key) -> Option<String> {
+        if self.mode_menu_key(key) {
+            return None;
+        }
+        self.mouse.borrow_mut().hovered_pane = None;
         let agent_browse = self.mode == Mode::Select && self.table_view == TableView::Agent;
         if !agent_browse {
             self.follow_selection = true;

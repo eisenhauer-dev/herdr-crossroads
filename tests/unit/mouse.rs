@@ -37,6 +37,299 @@ fn interactive() -> Ui {
     state
 }
 
+#[test]
+fn mode_badge_switches_views_without_focusing_and_dismisses_without_forwarding() {
+    use crate::selection::TableView;
+
+    for width in [80, 160] {
+        let mut state = interactive();
+        state.popup_size = Some((width, 15));
+        state.query = "Same".into();
+        let frame = render(&state);
+        assert!(frame[0].contains("MODE: PANES ▾"), "{frame:?}");
+        let badge = (width - 3, 0);
+        let option = (width - 3, 2);
+        hover(&mut state, badge);
+        assert!(!render(&state)[1].contains("✓ Panes"));
+        click(&mut state, badge);
+        let menu = render(&state);
+        assert!(
+            menu[1].contains("✓ Panes") && menu[2].contains("Agents"),
+            "{menu:?}"
+        );
+        let selected = state.selected.clone();
+        let start = state.viewport_start.get();
+        state.key(Key::Down);
+        assert_eq!(state.key(Key::Enter), None);
+        assert_eq!(
+            state.mouse_input(Mouse {
+                button: MouseButton::WheelDown,
+                x: 5,
+                y: 5,
+            }),
+            None
+        );
+        assert_eq!(state.selected, selected);
+        assert_eq!(state.viewport_start.get(), start);
+        assert!(render(&state)[1].contains("✓ Panes"));
+        state.key(Key::Esc);
+        assert!(!render(&state)[1].contains("✓ Panes"));
+        assert!(!state.closed);
+
+        click(&mut state, badge);
+        let pane = location(&state, &Hit::Pane("p-a".into()));
+        assert_eq!(click(&mut state, pane), None);
+        assert_eq!(state.selected, selected);
+        assert!(!state.closed);
+
+        click(&mut state, badge);
+        click(&mut state, (width - 3, 1));
+        assert_eq!(state.selected, selected);
+        assert_eq!(state.table_view, TableView::Select);
+        assert!(!render(&state)[1].contains("✓ Panes"));
+
+        click(&mut state, badge);
+        assert_eq!(click(&mut state, option), None);
+        assert_eq!(state.table_view, TableView::Agent);
+        assert_eq!(state.query, "Same");
+        assert!(!state.closed);
+        click(&mut state, badge);
+        assert!(render(&state)[2].contains("✓ Agents"));
+        click(&mut state, (width - 3, 1));
+        assert_eq!(state.table_view, TableView::Select);
+
+        state.key(Key::Char('f'));
+        assert!(!render(&state)[0].contains('▾'));
+        click(&mut state, badge);
+        state.key(Key::Char('z'));
+        assert_eq!(state.mode, Mode::Search);
+        assert_eq!(state.query, "Samez");
+        state.key(Key::Enter);
+        click(&mut state, badge);
+        state.popup_size = Some((width + 5, 15));
+        assert_eq!(click(&mut state, option), None);
+        assert_eq!(state.table_view, TableView::Select);
+        assert!(!render(&state)[1].contains("✓ Panes"));
+        state.keymap.mouse_enabled = false;
+        assert!(!render(&state)[0].contains('▾'));
+        click(&mut state, (width + 2, 0));
+        assert!(!render(&state)[1].contains("✓ Panes"));
+
+        state.keymap.mouse_enabled = true;
+        for context in ['?', 't'] {
+            state.key(Key::Char(context));
+            if context == 't' {
+                state.key(Key::Char(' '));
+            }
+            assert!(!render(&state).iter().any(|line| line.contains('▾')));
+            click(&mut state, (width + 2, usize::from(context == 't')));
+            assert!(!render(&state).iter().any(|line| line.contains("✓ Panes")));
+            state.key(Key::Esc);
+        }
+    }
+}
+
+#[test]
+fn mode_menu_resize_repaint_does_not_click_through_to_agent_card() {
+    use crate::selection::TableView;
+
+    for (size, repaint, shrink_first) in [
+        ((80, 19), true, false),
+        ((100, 15), true, false),
+        ((80, 19), false, false),
+        ((80, 19), true, true),
+    ] {
+        let mut state = interactive();
+        state.set_table_view(TableView::Agent);
+        render(&state);
+        let (x, y) = (77, 2); // The Agents option also overlaps the first card.
+        assert!(state
+            .mouse
+            .borrow()
+            .hits
+            .iter()
+            .any(|(left, row, width, hit)| *row == y
+                && (*left..*left + *width).contains(&x)
+                && matches!(hit, Hit::Pane(_))));
+        assert_eq!(click(&mut state, (77, 0)), None);
+        let option = Hit::ModeOption(TableView::Agent);
+        let (left, row) = location(&state, &option);
+        assert_eq!(row, y);
+        assert!((left..left + 12).contains(&x));
+        let selected = state.selected.clone();
+        if shrink_first {
+            state.popup_size = Some((80, 14));
+            hover(&mut state, (x, y));
+            assert!(!render(&state).iter().any(|line| line.contains("✓ Agents")));
+        }
+        state.popup_size = Some(size);
+        if repaint {
+            let frame = render(&state).join("\n");
+            assert!(frame.contains("dismiss mode menu"), "{frame}");
+            assert!(!state
+                .mouse
+                .borrow()
+                .hits
+                .iter()
+                .any(|(_, _, _, hit)| *hit == option));
+        }
+        assert_eq!(
+            click(&mut state, (x, y)),
+            None,
+            "size {size:?}, repaint {repaint}, shrink first {shrink_first}"
+        );
+        assert!(!state.closed);
+        assert_eq!(state.selected, selected);
+        assert_eq!(state.table_view, TableView::Agent);
+        assert!(!render(&state).iter().any(|line| line.contains("✓ Agents")));
+    }
+
+    for size in [(79, 15), (80, 14), (80, 3), (80, 2), (80, 1)] {
+        let mut state = interactive();
+        assert_eq!(click(&mut state, (77, 0)), None);
+        state.popup_size = Some(size);
+        let frame = render(&state).join("\n");
+        assert!(
+            frame.contains("Esc: dismiss mode menu"),
+            "{size:?}: {frame}"
+        );
+        assert!(!frame.contains("Enter/Esc/q to close"), "{size:?}: {frame}");
+        for key in [Key::Enter, Key::Char('q')] {
+            assert_eq!(state.key(key), None);
+            assert!(!state.closed);
+            assert_eq!(render(&state).join("\n"), frame);
+        }
+        assert_eq!(state.key(Key::Esc), None);
+        assert!(!state.closed);
+        let dismissed = render(&state).join("\n");
+        assert!(!dismissed.contains("dismiss mode menu"), "{dismissed}");
+        if size.1 >= 4 {
+            assert!(dismissed.contains("Enter/Esc/q to close"), "{dismissed}");
+        }
+        assert_eq!(state.key(Key::Esc), None);
+        assert!(state.closed);
+    }
+}
+
+#[test]
+fn panes_branch_hover_at_viewport_bottom_rejects_shifted_pointer_targets() {
+    let mut state = interactive();
+    state.rows = (0..12)
+        .map(|n| {
+            let mut row = ui().rows.remove(0);
+            row.id = format!("scroll-{n}");
+            row.pane = row.id.clone();
+            row.agent.clear();
+            if n > 0 {
+                row.workspace_id = "another".into();
+            }
+            if n == 6 {
+                row.agent_metadata.branch = Some("feature/scroll".into());
+            }
+            row
+        })
+        .collect();
+    state.query = "scroll".into();
+    state.selected = Some("scroll-0".into());
+    render(&state);
+    let point = location(&state, &Hit::Pane("scroll-6".into()));
+    let input = |state: &mut Ui, button| {
+        state.mouse_input(Mouse {
+            button,
+            x: point.0,
+            y: point.1,
+        })
+    };
+    assert_eq!(input(&mut state, MouseButton::Motion), None);
+    assert_eq!(input(&mut state, MouseButton::Left), None, "before repaint");
+    render(&state);
+    assert_eq!(point, location(&state, &Hit::Pane("scroll-7".into())));
+    assert_eq!(input(&mut state, MouseButton::Motion), None);
+    assert_eq!(input(&mut state, MouseButton::Left), None, "after repaint");
+    assert_eq!(state.selected.as_deref(), Some("scroll-6"));
+    assert!(!state.closed);
+    wheel(&mut state, MouseButton::WheelDown);
+    assert_eq!(state.selected.as_deref(), Some("scroll-6"));
+    assert!(render(&state)
+        .iter()
+        .any(|line| line.contains("Branch: feature/scroll")));
+    state.key(Key::Down);
+    assert_eq!(state.selected.as_deref(), Some("scroll-7"));
+    assert!(!render(&state).iter().any(|line| line.contains("Branch:")));
+}
+
+#[test]
+fn pane_navigation_footer_invalidates_old_branch_detail_and_pane_hits() {
+    let mut state = interactive();
+    state.rows[0].agent_metadata.branch = Some("develop".into());
+    render(&state);
+    let (x, y) = location(&state, &Hit::Action(Action::NextRow));
+    let new_selection_point = location(&state, &Hit::Pane("p-a".into()));
+    assert_eq!(
+        state.mouse_input(Mouse {
+            button: MouseButton::Left,
+            x,
+            y
+        }),
+        None
+    );
+    assert_eq!(state.selected.as_deref(), Some("p-a"));
+    assert_eq!(
+        state.mouse_input(Mouse {
+            button: MouseButton::Left,
+            x: new_selection_point.0,
+            y: new_selection_point.1,
+        }),
+        None,
+        "do not act on pre-reflow geometry"
+    );
+    assert!(!state.closed);
+    render(&state);
+    let point = location(&state, &Hit::Pane("p-a".into()));
+    assert_ne!(point, new_selection_point);
+    assert_eq!(click(&mut state, point).as_deref(), Some("p-a"));
+}
+
+#[test]
+fn panes_branch_detail_moves_with_highlight_and_owns_its_hit_line() {
+    for width in [80, 160] {
+        let mut state = interactive();
+        state.popup_size = Some((width, 15));
+        for row in &mut state.rows {
+            row.agent_metadata.branch = match row.id.as_str() {
+                "p-b" => Some("develop".into()),
+                "p-a" => Some(format!("feature/{}", "界".repeat(100))),
+                _ => None,
+            };
+        }
+        let frame = render(&state);
+        let first = location(&state, &Hit::Pane("p-b".into()));
+        assert!(frame[first.1 + 1].contains("Branch: develop"), "{frame:?}");
+        assert_eq!(
+            frame.iter().filter(|line| line.contains("Branch:")).count(),
+            1
+        );
+        let second = location(&state, &Hit::Pane("p-a".into()));
+        hover(&mut state, second);
+        hover(&mut state, second);
+        assert_eq!(state.selected.as_deref(), Some("p-a"));
+        let frame = render(&state);
+        let second = location(&state, &Hit::Pane("p-a".into()));
+        assert!(
+            frame[second.1 + 1].contains("Branch: feature/") && frame[second.1 + 1].contains('…')
+        );
+        assert!(frame[second.1 + 1].starts_with("  \x1b[48;5;236m"));
+        assert!(frame[second.1 + 1].contains("    \x1b[3mBranch: feature/"));
+        assert!(frame[second.1 + 1].contains("…\x1b[23m"));
+        state.key(Key::Down);
+        assert!(!render(&state).iter().any(|line| line.contains("Branch:")));
+        state.key(Key::Up);
+        render(&state);
+        let (x, y) = location(&state, &Hit::Pane("p-a".into()));
+        assert_eq!(click(&mut state, (x, y + 1)).as_deref(), Some("p-a"));
+    }
+}
+
 fn hover(state: &mut Ui, at: (usize, usize)) {
     assert_eq!(
         state.key(Key::Mouse(Mouse {

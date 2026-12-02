@@ -131,6 +131,12 @@ impl Key {
     }
 }
 
+const MAX_SEQUENCE_PREFIX: usize = 128;
+
+fn is_csi_final(byte: u8) -> bool {
+    (0x40..=0x7e).contains(&byte)
+}
+
 pub(super) struct Keys {
     pub(super) escape: u8,
     utf8: Vec<u8>,
@@ -152,6 +158,48 @@ impl Keys {
             escape_started: None,
         }
     }
+
+    pub(super) fn has_pending_input(&self) -> bool {
+        self.escape != 0 || !self.utf8.is_empty()
+    }
+
+    pub(super) fn can_continue_fenced_input(&self, byte: u8) -> bool {
+        match self.escape {
+            // CSI and SS3 intermediate, parameter, and final bytes.
+            2 | 3 => matches!(byte, 0x20..=0x7e),
+            4 => matches!(byte, b'0'..=b'9' | b';' | b'M' | b'm'),
+            0 if !self.utf8.is_empty() => {
+                let len = self.utf8.len();
+                let mut bytes = [0; 4];
+                bytes[..len].copy_from_slice(&self.utf8);
+                bytes[len] = byte;
+                !matches!(std::str::from_utf8(&bytes[..=len]), Err(err) if err.error_len().is_some())
+            }
+            _ => true,
+        }
+    }
+
+    // A CSI introducer that might be literal keeps looking ahead until a
+    // recognized final or the SGR prefix commits it to the normal parser.
+    pub(super) fn probe_csi_tail(&mut self, byte: u8) -> Result<(), Vec<u8>> {
+        let plausible = if is_csi_final(byte) {
+            self.sequence.push(byte);
+            let recognized = std::str::from_utf8(&self.sequence).is_ok_and(|sequence| {
+                kitty_capability_response(sequence) == Some(true)
+                    || decode_sequence(sequence).is_some()
+            });
+            self.sequence.pop();
+            recognized
+        } else {
+            self.can_continue_fenced_input(byte) && self.sequence.len() < MAX_SEQUENCE_PREFIX
+        };
+        if plausible {
+            Ok(())
+        } else {
+            Err(std::mem::take(&mut self.sequence))
+        }
+    }
+
     pub(super) fn feed(&mut self, byte: u8) -> Option<Key> {
         if self.escape == 1 {
             if byte == 27 {
@@ -187,10 +235,10 @@ impl Keys {
             let complete = if self.escape == 4 {
                 matches!(byte, b'M' | b'm')
             } else {
-                (0x40..=0x7e).contains(&byte)
+                is_csi_final(byte)
             };
             if !complete {
-                if self.sequence.len() > 128 {
+                if self.sequence.len() > MAX_SEQUENCE_PREFIX {
                     self.discarded = true;
                     self.sequence.clear();
                 }
@@ -205,11 +253,11 @@ impl Keys {
             if sequence.starts_with('<') {
                 return decode_mouse(&sequence).map(Key::Mouse);
             }
-            if byte == b'u' && sequence.starts_with('?') {
-                self.kitty_response = sequence[1..sequence.len() - 1].parse::<u32>().is_ok();
+            if let Some(valid) = kitty_capability_response(&sequence) {
+                self.kitty_response = valid;
                 return None;
             }
-            return decode_sequence(&sequence);
+            return decode_sequence(&sequence).flatten();
         }
         if self.alt && (byte < 0x20 || byte == 127) {
             self.alt = false;
@@ -268,6 +316,11 @@ impl Keys {
     }
 }
 
+fn kitty_capability_response(sequence: &str) -> Option<bool> {
+    let flags = sequence.strip_prefix('?')?.strip_suffix('u')?;
+    Some(flags.parse::<u32>().is_ok())
+}
+
 fn decode_mouse(sequence: &str) -> Option<Mouse> {
     let last = sequence.as_bytes().last()?;
     if !matches!(last, b'M' | b'm') {
@@ -312,7 +365,9 @@ fn arrow_key(arrow: Arrow, modifier: u32) -> Option<Key> {
     }
 }
 
-fn decode_sequence(sequence: &str) -> Option<Key> {
+// The outer option says whether the report was recognized; the inner one
+// says whether it produces a key under the current input policy.
+fn decode_sequence(sequence: &str) -> Option<Option<Key>> {
     let last = sequence.chars().last()?;
     let body = &sequence[..sequence.len() - 1];
     let fields: Vec<_> = body.split(';').collect();
@@ -321,13 +376,11 @@ fn decode_sequence(sequence: &str) -> Option<Key> {
         .map(|s| s.split(':').next()?.parse::<u32>().ok())
         .unwrap_or(Some(1))?;
     // Kitty releases are not actions; press/repeat are accepted.
-    if fields
+    let press_or_repeat = fields
         .get(1)
         .and_then(|s| s.split(':').nth(1))
-        .is_some_and(|s| s != "1" && s != "2")
-    {
-        return None;
-    }
+        .is_none_or(|s| s == "1" || s == "2");
+    let recognized = |key: Option<Key>| Some(key.filter(|_| press_or_repeat));
     if let Some(arrow) = match last {
         'A' => Some(Arrow::Up),
         'B' => Some(Arrow::Down),
@@ -338,10 +391,10 @@ fn decode_sequence(sequence: &str) -> Option<Key> {
         if !body.is_empty() && fields[0] != "1" {
             return None;
         }
-        return arrow_key(arrow, modifier);
+        return recognized(arrow_key(arrow, modifier));
     }
     if last == 'Z' && body.is_empty() {
-        return Some(Key::BackTab);
+        return recognized(Some(Key::BackTab));
     }
     if last != 'u' || fields.len() > 3 {
         return None;
@@ -354,9 +407,9 @@ fn decode_sequence(sequence: &str) -> Option<Key> {
         57353 => Some(Arrow::Down),
         _ => None,
     } {
-        return arrow_key(arrow, modifier);
+        return recognized(arrow_key(arrow, modifier));
     }
-    match modifier {
+    let key = match modifier {
         1 => match code {
             13 => Some(Key::Enter),
             27 => Some(Key::Esc),
@@ -393,5 +446,6 @@ fn decode_sequence(sequence: &str) -> Option<Key> {
                 }
             }),
         _ => None,
-    }
+    };
+    recognized(key)
 }

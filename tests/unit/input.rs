@@ -171,9 +171,14 @@ fn classic_and_kitty_keep_control_identities_and_arrows() {
     assert!(decode(b"\x1b[106;7u\x1b[106;5:3u\x1b[27;3u\x1b[1;6A").is_empty());
     let mut keys = Keys::new();
     for byte in b"\x1b[?1u" {
-        keys.feed(*byte);
+        assert_eq!(keys.feed(*byte), None);
     }
     assert!(keys.kitty_response);
+    for byte in b"\x1b[?4294967296u" {
+        assert_eq!(keys.feed(*byte), None);
+    }
+    assert!(!keys.kitty_response);
+    assert_eq!(keys.feed(b'?'), Some(Key::Char('?')));
     keys.feed(27);
     assert_eq!(keys.flush(), Some(Key::Esc));
 }

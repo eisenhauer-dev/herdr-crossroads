@@ -416,8 +416,13 @@ and custom bindings remain available. Crossroads does not write this setting.
   Select/Agent/Search and theme-table previews, Help entries (also during independent
   Help search), or themes in the list. Hovering a theme previews its palette but
   never saves it. Agent hover selects and expands the card, keeping it visible.
-  Repeated motion reports at unchanged coordinates do not reselect after card
-  expansion or wheel scrolling. Highlighting does not change actual Herdr pane focus.
+  In Panes, an [italic branch line](worktrees.md#worktree-context) can appear
+  below the highlighted row and belongs to the same pane's click target.
+  Source headings shown when a filter hides a verified parent workspace are
+  not clickable. A stationary pointer does not select or click a different
+  pane that shifted beneath it when the branch detail moved. Agent cards also
+  ignore repeated motion at unchanged coordinates after expansion or wheel
+  scrolling. Highlighting does not change actual Herdr pane focus.
 - A single left click immediately focuses the clicked pane and closes the popup,
   including filtered panes in Search and theme-table previews. Clicking a theme
   immediately saves that theme. Releases do not activate. Stale layouts and resize
@@ -430,6 +435,51 @@ and custom bindings remain available. Crossroads does not write this setting.
   Help filters remain independent. Clicking the Themes table-preview bar edits
   the pane filter with the pending palette; Enter/Esc returns to the same Themes
   preview without saving or discarding that choice.
+- To switch with the mouse, left-click the top-right **MODE** badge marked `▾`,
+  then choose **Panes** or **Agents**. A check marks the current view. Switching
+  uses the same selection rules and keeps the same query as the footer controls,
+  without focusing a Herdr pane. Clicking the current view, clicking outside the
+  menu, or pressing Esc dismisses it without passing that input to the table.
+  Wheel and keyboard navigation do not reach the table while the menu is open.
+  If the popup resizes while the menu is open, its choices are replaced with a
+  dismissal hint. Esc or a left click only dismisses the menu, even if the
+  press itself first detects the resize. To switch views after a resize, reopen
+  the menu from the badge. Below 80 columns or 15 rows, the size notice shows
+  the Esc hint; a left click also dismisses without activating the underlying view.
+  A standalone Esc is recognized after the normal input timeout; queued
+  continuation bytes take precedence until the menu is dismissed. While the menu
+  is open or showing its resize dismissal hint, a new Esc starts a new input
+  sequence after unfinished CSI or SS3 input, whether it is a standalone Esc
+  or the start of a mouse report. If a raw Esc times out before its continuation
+  arrives, it dismisses the menu once, with or without a resize. Late SGR
+  mouse-report tails (`[<…M` or `[<…m`)
+  and recognized CSI tails are consumed without triggering keys or clicks.
+  This includes Kitty keyboard capability replies such as `[?0u` and
+  keyboard reports that produce no action, such as `[1;6A`.
+  This prioritizes input protection:
+  freshly typed `[A` is byte-identical and is also suppressed, just as
+  typed `[<` is treated as the start of a mouse report. If the bytes
+  rule out a recognized tail, Crossroads replays the literal bracket and
+  subsequent fresh input in order, as with `[` followed by Enter or `q`.
+  A `[` or `O` already queued through the repaint continues the retained Esc
+  as CSI or SS3, respectively. If only the timed-out dismissal Esc is pending,
+  an `O` arriving after the repaint queue drains is handled as a fresh key.
+  Once Crossroads recognizes a fenced terminal sequence, the timeout cannot
+  turn its remaining bytes into keystrokes. When the menu closes, whether by Esc
+  (including Kitty Esc) or a click to dismiss or switch views, presses already
+  queued through the repaint cannot activate the table. A separate Esc queued
+  through the repaint stays fenced even if the popup shrinks below minimum size
+  and grows back. After the queue drains and even past the normal Esc timeout,
+  `[` and `O` can still start CSI and SS3 sequences, respectively. A typed `O`
+  in this case cannot be distinguished from a delayed SS3 introducer and is
+  treated as part of the old input. A UTF-8 character started before or queued
+  through the repaint is also ignored if it finishes later.
+    After the queue drains, a byte that cannot continue the pending CSI or SS3
+    sequence, SGR mouse report, or partial UTF-8 character is handled as fresh
+    input. For example, Enter works after a queued `Esc O` (SS3) prefix or a
+    queued mouse report that stopped before its `<` marker. Bytes that could
+    continue the old input cannot be distinguished from its delayed tail.
+  The badge is inactive while editing the filter or using Help or Themes.
 - In Help, a single left click immediately executes the clicked action using the
   Enter origin/dispatch contract above, also while searching. The separate
   **Mouse (fixed)** rows document hover, left click and wheel behavior. They are
@@ -593,13 +643,17 @@ block headings and diagnostic details above the fixed separator and footer.
 An unknown context does not produce redundant unknown-action messages for its
 contents; those contents are still checked for invalid structures and keys.
 
-The ordinary too-small page is outside the keymap contexts: Enter/Esc/q always
-closes it without focusing a pane; other keys, including arrows and j/k, are
-inert. Its notice starts with `ERROR:` in the active theme's bold error color,
+The ordinary too-small page is outside the keymap contexts: Enter/Esc/q close
+it without focusing a pane; other keys, including arrows and j/k, are inert.
+If resizing hid an open mode menu, the notice instead says to dismiss the menu
+with Esc. Enter and q do nothing until dismissal; the first Esc dismisses the
+menu without closing the popup, then the usual close controls apply.
+The notice starts with `ERROR:` in the active theme's bold error color,
 retaining the theme background. It shows the required 80×15 content size,
 actual dimensions, and an instruction to enlarge the popup and reopen it.
-Plain-text output also includes `ERROR:`. At one or two rows, a compact first
-line prioritizes actual and required dimensions; narrower widths clip the text.
+Plain-text output also includes `ERROR:`. At one or two rows, the notice uses
+compact text for the dimensions and prioritizes the Esc hint while the menu
+is hidden. Narrower widths clip the text.
 Startup collects all independently detectable errors across keymaps,
 [theme](themes.md), and [status colors](status-colors.md). Keymap or status-color
 errors open this common page instead of aborting; theme errors are included when
@@ -941,7 +995,9 @@ consistent with the ARM64 preview-frame failure, not proof of its native schedul
 It also checks complete Select/Agent empty-state frames with remapped reset/switch
 keys, no-agent versus no-match messages, centered body content, inert body clicks,
 unchanged borders/search/footer, and Select italic heading cells without padding/body/footer
-style leaks. Agent Card checks cover selected-only repository/branch/title details,
+style leaks. Panes context checks verify that the whole branch text is italic
+under the highlighted row, without styling the indent or padding. Agent Card
+checks cover selected-only repository/branch/title details,
 location, title clipping, hover expansion, stationary reports, keyboard navigation,
 card-by-card wheel scrolling/clamping with an off-screen selection and keyboard
 recovery, origin-specific Themes previews and no additional metadata queries.

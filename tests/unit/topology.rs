@@ -130,14 +130,60 @@ fn worktree_metadata_is_optional_unique_and_does_not_change_select_or_queries() 
         assert_eq!(metadata.branch.as_deref(), branch);
         let mut state = Ui::with_theme_choice(items, "catppuccin", None);
         let original = render(SNAPSHOT, Some("p-self"), 160).unwrap();
+        for (theme, panel_bg, text_fg, selection_bg) in [
+            (
+                "catppuccin",
+                "\x1b[48;2;24;24;37m",
+                "\x1b[38;2;205;214;244m",
+                "\x1b[48;5;236m",
+            ),
+            (
+                "catppuccin-latte",
+                "\x1b[48;2;239;241;245m",
+                "\x1b[38;2;76;79;105m",
+                "\x1b[48;2;189;208;245m",
+            ),
+            ("terminal", "", "", "\x1b[49;7m"),
+        ] {
+            let width = 160;
+            state.set_auto_choice(theme, None);
+            let frame = state.terminal_frame(width, 20);
+            let details: Vec<_> = frame
+                .lines()
+                .filter(|line| line.contains("Branch:"))
+                .collect();
+            assert_eq!(details.len(), usize::from(branch.is_some()), "{frame}");
+            if let Some(branch) = branch {
+                let text = format!("Branch: {branch}");
+                // This ASCII fixture leaves two margin cells on each side and
+                // a four-cell indent inside the selection background.
+                let padding = " ".repeat(width - 8 - text.len());
+                let clear = if panel_bg.is_empty() { "" } else { "\x1b[K" };
+                assert_eq!(
+                    details[0],
+                    format!(
+                        "{panel_bg}{text_fg}  {selection_bg}    \x1b[3m{text}\x1b[23m{padding}\x1b[0m{panel_bg}{clear}"
+                    ),
+                    "{theme}"
+                );
+            }
+            assert!(!frame.contains("Metadata Repo"));
+        }
+        state.set_auto_choice("catppuccin", None);
+        let non_detail_lines = |state: &Ui| {
+            state
+                .layout(160, 20, true)
+                .into_iter()
+                .filter(|line| !line.trim().is_empty() && !line.contains("Branch:"))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
-            state.terminal_frame(160, 20),
-            Ui::with_theme_choice(
+            non_detail_lines(&state),
+            non_detail_lines(&Ui::with_theme_choice(
                 rows(SNAPSHOT, Some("p-self"), 160).unwrap(),
                 "catppuccin",
-                None
-            )
-            .terminal_frame(160, 20)
+                None,
+            ))
         );
         assert!(!original.contains("Metadata Repo"));
         for query in ["Metadata Repo", "metadata branch", "never-infer"] {
@@ -248,6 +294,57 @@ fn contradictory_repository_identity_and_branch_are_not_first_match_wins() {
             expected_repository
         );
         assert_eq!(metadata.branch.as_deref(), expected_branch);
+    }
+    std::fs::remove_file(fake).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn panes_branch_requires_all_known_repository_keys_to_agree() {
+    use crate::selection::TableView;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake = std::path::Path::new("/tmp/opencode")
+        .join(format!("crossroads-panes-branch-{}", std::process::id()));
+    let response = |key: Option<&str>| {
+        serde_json::json!({"result":{"type":"worktree_list",
+        "source":{"repo_key":key},
+        "worktrees":[{"open_workspace_id":"w1","branch":"feature/panes"}]}})
+    };
+
+    for (snapshot_key, first_key, second_key, show_branch) in [
+        (None, Some("worktree-key"), None, true),
+        (Some("worktree-key"), Some("worktree-key"), None, true),
+        (Some("snapshot-key"), Some("worktree-key"), None, false),
+        (None, None, None, true),
+        (None, Some("worktree-key"), Some("worktree-key"), true),
+        (None, Some("worktree-key"), Some("other-key"), false),
+    ] {
+        std::fs::write(
+            &fake,
+            format!(
+                "#!/bin/sh\nif [ \"$4\" = w1 ]; then printf '%s\\n' '{}'; else printf '%s\\n' '{}'; fi\n",
+                response(first_key),
+                response(second_key)
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut snapshot: Value = serde_json::from_str(SNAPSHOT).unwrap();
+        snapshot["result"]["snapshot"]["workspaces"][1]["worktree"] =
+            serde_json::json!({"repo_key":snapshot_key});
+        let mut items = rows(&snapshot.to_string(), Some("p-self"), 160).unwrap();
+        annotate_worktrees(&mut items, fake.as_os_str(), false);
+        let mut state = Ui::with_theme_choice(items, "catppuccin", None);
+        state.selected = Some("p-b".into());
+        let panes = state.frame_width(160);
+        assert_eq!(
+            panes.contains("Branch: feature/panes"),
+            show_branch,
+            "snapshot: {snapshot_key:?}, lookups: {first_key:?}, {second_key:?}\n{panes}"
+        );
+        state.set_table_view(TableView::Agent);
+        assert!(state.frame_width(160).contains("Branch: feature/panes"));
     }
     std::fs::remove_file(fake).unwrap();
 }
@@ -642,6 +739,7 @@ fn linked_workspace_filter_preserves_annotation_order_and_remembered_selection()
         .find(|line| selected_prefix(line))
         .unwrap_or_else(|| panic!("{frame:?}"));
     assert!(plain.contains("↳ Same (feature/demo)"), "{frame}");
+    assert!(plain.contains("Source: Same"), "{plain}");
     assert!(linked_line.contains("codex"), "{frame}");
     assert_eq!(plain.matches("↳ Same (feature/demo)").count(), 1, "{frame}");
     assert!(
@@ -678,4 +776,398 @@ fn linked_workspace_filter_preserves_annotation_order_and_remembered_selection()
     state.query = "feature/demo".into();
     state.selected = Some("p-a".into());
     assert_eq!(state.key(Key::Enter).as_deref(), Some("p-other"));
+}
+
+#[cfg(unix)]
+#[test]
+fn parent_repository_key_mismatch_hides_source_without_changing_child_branch() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake = std::path::Path::new("/tmp/opencode")
+        .join(format!("crossroads-parent-key-{}", std::process::id()));
+    let response = serde_json::json!({"result":{"type":"worktree_list",
+        "source":{"source_workspace_id":"w1","repo_key":"A"},
+        "worktrees":[{"open_workspace_id":"w2","is_linked_worktree":true,"branch":"feature/demo"}]
+    }});
+    std::fs::write(&fake, format!("#!/bin/sh\nprintf '%s\\n' '{}'\n", response)).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let load = |parent_key| {
+        let mut snapshot: Value = serde_json::from_str(SNAPSHOT).unwrap();
+        let workspaces = &mut snapshot["result"]["snapshot"]["workspaces"];
+        workspaces[0]["worktree"] = serde_json::json!({"repo_key":"A"});
+        workspaces[1]["worktree"] = serde_json::json!({"repo_key":parent_key});
+        let mut items = rows(&snapshot.to_string(), Some("p-self"), 160).unwrap();
+        annotate_worktrees(&mut items, fake.as_os_str(), false);
+        Ui::with_theme_choice(items, "catppuccin", None)
+    };
+    let mut matching = load("A");
+    let mut conflicting = load("B");
+    std::fs::remove_file(fake).unwrap();
+
+    for state in [&mut matching, &mut conflicting] {
+        state.selected = Some("p-other-untitled".into());
+    }
+    assert_eq!(matching.frame_width(160), conflicting.frame_width(160));
+    for state in [&mut matching, &mut conflicting] {
+        state.query = "feature/demo".into();
+        let visible = state.visible();
+        assert_eq!(
+            visible
+                .iter()
+                .map(|&i| state.rows[i].id.as_str())
+                .collect::<Vec<_>>(),
+            ["p-other", "p-other-untitled"]
+        );
+        assert_eq!(state.selected_index(&visible), visible.last().copied());
+        assert!(state.frame_width(160).contains("Branch: feature/demo"));
+    }
+    assert!(matching.frame_width(160).contains("Source: Same"));
+    let frame = conflicting.frame_width(160);
+    assert!(!frame.contains("Source:"), "{frame}");
+    assert_eq!(
+        conflicting.key(Key::Enter).as_deref(),
+        Some("p-other-untitled")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn verified_blank_source_labels_render_numbered_headings() {
+    use serde_json::json;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake = std::path::Path::new("/tmp/opencode")
+        .join(format!("crossroads-blank-source-{}", std::process::id()));
+    let response = json!({"result":{"type":"worktree_list",
+        "source":{"source_workspace_id":"w1","repo_key":"demo"},
+        "worktrees":[{"open_workspace_id":"w2","is_linked_worktree":true,"branch":"feature/demo"}]
+    }});
+    std::fs::write(&fake, format!("#!/bin/sh\nprintf '%s\\n' '{response}'\n")).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cases = Vec::new();
+    for label in ["", " \u{00a0} "] {
+        let mut snapshot: Value = serde_json::from_str(SNAPSHOT).unwrap();
+        let workspaces = &mut snapshot["result"]["snapshot"]["workspaces"];
+        workspaces[1]["label"] = json!(label);
+        workspaces[1]["worktree"] = json!({"repo_key":"demo"});
+        let mut items = rows(&snapshot.to_string(), Some("p-self"), 160).unwrap();
+        annotate_worktrees(&mut items, fake.as_os_str(), false);
+        cases.push(Ui::new(items));
+    }
+    std::fs::remove_file(fake).unwrap();
+
+    for mut ui in cases {
+        assert!(!ui.frame_width(160).contains("Source:"));
+        ui.query = "feature/demo".into();
+        assert_eq!(
+            ui.visible()
+                .iter()
+                .map(|&i| ui.rows[i].id.as_str())
+                .collect::<Vec<_>>(),
+            ["p-other", "p-other-untitled"]
+        );
+        let frame = ui.frame_width(160);
+        assert!(frame.contains("Source: [#1]"), "{frame}");
+        ui.query = "[#1]".into();
+        assert!(ui.visible().is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn explicit_response_source_keys_affect_headings_but_not_branch_without_matching_entries() {
+    use crate::selection::TableView;
+    use serde_json::json;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake = std::path::Path::new("/tmp/opencode")
+        .join(format!("crossroads-response-source-{}", std::process::id()));
+    let response = |source, key, worktrees| {
+        json!({"result":{"type":"worktree_list",
+            "source":{"source_workspace_id":source,"repo_key":key,"repo_name":"Demo repository"},
+            "worktrees":worktrees
+        }})
+    };
+    let child = response(
+        "w1",
+        "A",
+        json!([{"open_workspace_id":"w2","is_linked_worktree":true,"branch":"feature/demo"}]),
+    );
+    let load = |extra: Value, child_first| {
+        std::fs::write(
+            &fake,
+            format!(
+                "#!/bin/sh\ncase \"$4\" in\nw1) echo '{extra}' ;;\nw2) echo '{child}' ;;\nesac\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut snapshot: Value = serde_json::from_str(SNAPSHOT).unwrap();
+        if child_first {
+            snapshot["result"]["snapshot"]["workspaces"][0]["number"] = json!(0);
+        }
+        let mut items = rows(&snapshot.to_string(), Some("p-self"), 160).unwrap();
+        annotate_worktrees(&mut items, fake.as_os_str(), false);
+        std::fs::remove_file(&fake).unwrap();
+        let mut state = Ui::with_theme_choice(items, "catppuccin", None);
+        state.selected = Some("p-other".into());
+        state
+    };
+
+    for child_first in [false, true] {
+        let mut baseline = load(Value::Null, child_first);
+        let unfiltered = baseline.frame_width(160);
+        baseline.query = "feature/demo".into();
+        let filtered = baseline.frame_width(160);
+        assert!(filtered.contains("Source: Same"), "{filtered}");
+        assert!(filtered.contains("Branch: feature/demo"), "{filtered}");
+        baseline.set_table_view(TableView::Agent);
+        baseline.query = "Demo repository".into();
+        let agents = baseline.frame_width(160);
+        assert!(agents.contains("Demo repository"), "{agents}");
+        assert!(agents.contains("feature/demo"), "{agents}");
+
+        for (source, key, entries, heading) in [
+            ("w1", "A", json!([]), true),
+            ("w2", "B", json!([]), true),
+            ("w1", "B", json!([]), false),
+            (
+                "w2",
+                "B",
+                json!([{"open_workspace_id":"not-in-snapshot","branch":"other"}]),
+                true,
+            ),
+            (
+                "w2",
+                "B",
+                json!([{"open_workspace_id":"w1"},{"open_workspace_id":"w1"}]),
+                false,
+            ),
+            (
+                "w2",
+                "B",
+                json!([{"open_workspace_id":"w1","is_prunable":true}]),
+                false,
+            ),
+        ] {
+            let mut state = load(response(source, key, entries), child_first);
+            let case = format!(
+                "child response first: {child_first}; response names {source} with key {key}"
+            );
+            let frame = state.frame_width(160);
+            assert!(frame.contains("Branch: feature/demo"), "{case}\n{frame}");
+            assert_eq!(frame, unfiltered, "{case}");
+            assert_eq!(state.rows.len(), baseline.rows.len());
+            assert!(state
+                .rows
+                .iter()
+                .zip(&baseline.rows)
+                .all(|(actual, expected)| actual.id == expected.id
+                    && actual.agent_metadata == expected.agent_metadata));
+            state.query = "feature/demo".into();
+            assert_eq!(state.selected.as_deref(), Some("p-other"));
+            assert_eq!(
+                state.selected_index(&state.visible()),
+                state.visible().first().copied()
+            );
+            let frame = state.frame_width(160);
+            assert!(frame.contains("Branch: feature/demo"), "{frame}");
+            assert_eq!(frame.contains("Source: Same"), heading, "{case}\n{frame}");
+            state.set_table_view(TableView::Agent);
+            state.query = "Demo repository".into();
+            assert_eq!(state.frame_width(160), agents);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn filtered_linked_workspaces_keep_verified_source_context_across_interruptions() {
+    use crate::input::{Mouse, MouseButton};
+    use crate::selection::Hit;
+    use serde_json::json;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixtures = [
+        ("north", "North project"),
+        ("north-a", "TICKET-42"),
+        ("north-b", "TICKET-42"),
+        ("south", "South project"),
+        ("south-a", "TICKET-42"),
+        ("orphan", "TICKET-42"),
+        ("conflict", "TICKET-42"),
+        ("duplicate", "Duplicate project"),
+        ("duplicate-a", "TICKET-42"),
+        ("wrong-repo", "TICKET-42"),
+        ("north-c", "TICKET-42"),
+    ];
+    let mut workspaces: Vec<_> = fixtures
+        .iter()
+        .enumerate()
+        .map(|(i, (id, label))| json!({"workspace_id": id, "number": i, "label": label}))
+        .collect();
+    workspaces
+        .iter_mut()
+        .find(|workspace| workspace["workspace_id"] == "wrong-repo")
+        .unwrap()["worktree"] = json!({"repo_key":"different-key"});
+    workspaces.push(workspaces[7].clone());
+    let snapshot = json!({"result":{"type":"session_snapshot","snapshot":{
+        "workspaces": workspaces,
+        "tabs": fixtures.iter().map(|(id, _)| json!({"workspace_id": id, "tab_id": "tab", "number": 1, "label": "Shell"})).collect::<Vec<_>>(),
+        "panes": fixtures.iter().map(|(id, _)| json!({"workspace_id": id, "tab_id": "tab", "pane_id": id, "label": format!("Pane {id}")})).collect::<Vec<_>>(),
+        "agents": [],
+    }}});
+    let response = |source, children: &[&str]| {
+        json!({"result":{"type":"worktree_list","source":{"source_workspace_id":source,"repo_key":"lookup-key"},
+            "worktrees": children.iter().map(|id| json!({"open_workspace_id": id, "is_linked_worktree": true, "branch":"feature/ticket"})).collect::<Vec<_>>()}})
+    };
+    let fake = std::path::Path::new("/tmp/opencode")
+        .join(format!("crossroads-source-groups-{}", std::process::id()));
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\ncase \"$4\" in\nnorth) echo '{}' ;;\nsouth) echo '{}' ;;\norphan) echo '{}' ;;\nduplicate) echo '{}' ;;\nesac\n",
+            response(
+                "north",
+                &["north-a", "north-b", "conflict", "north-c", "wrong-repo"]
+            ),
+            response("south", &["south-a", "conflict"]),
+            response("absent", &["orphan"]),
+            response("duplicate", &["duplicate-a"]),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut items = rows(&snapshot.to_string(), None, 80).unwrap();
+    annotate_worktrees(&mut items, fake.as_os_str(), false);
+    std::fs::remove_file(fake).unwrap();
+
+    let mut state = Ui::with_theme_choice(items, "catppuccin", None);
+    state.popup_size = Some((80, 24));
+    state.query = "TICKET-42".into();
+    let visible: Vec<_> = state
+        .visible()
+        .iter()
+        .map(|i| state.rows[*i].id.as_str())
+        .collect();
+    assert_eq!(
+        visible,
+        [
+            "north-a",
+            "north-b",
+            "conflict",
+            "wrong-repo",
+            "north-c",
+            "south-a",
+            "orphan",
+            "duplicate-a"
+        ]
+    );
+    let frame = state.layout(80, 24, true);
+    let pane_y = |frame: &[String], pane: &str| {
+        frame
+            .iter()
+            .position(|line| line.contains(&format!("Pane {pane}")))
+            .unwrap_or_else(|| panic!("{pane}: {frame:?}"))
+    };
+    let north_b = pane_y(&frame, "north-b");
+    let conflict = pane_y(&frame, "conflict");
+    let north_c = pane_y(&frame, "north-c");
+    assert_eq!(
+        frame[north_b - 1],
+        format!("      \x1b[2m{}\x1b[22m", "┄".repeat(72))
+    );
+    for pane in [
+        conflict,
+        pane_y(&frame, "wrong-repo"),
+        pane_y(&frame, "orphan"),
+        pane_y(&frame, "duplicate-a"),
+    ] {
+        assert_eq!(
+            frame[pane - 1],
+            format!("  \x1b[2m{}\x1b[22m", "┄".repeat(76)),
+            "{frame:?}"
+        );
+    }
+    assert!(
+        frame[north_c - 1].contains("Source: North project"),
+        "{frame:?}"
+    );
+    let headings: Vec<_> = frame
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("Source:"))
+        .collect();
+    assert_eq!(headings.len(), 3, "{frame:?}");
+    assert!(
+        headings[0].1.contains("North project")
+            && headings[1].1.contains("North project")
+            && headings[2].1.contains("South project"),
+        "{frame:?}"
+    );
+    for (y, _) in headings {
+        assert_eq!(
+            state.key(Key::Mouse(Mouse {
+                button: MouseButton::Left,
+                x: 5,
+                y
+            })),
+            None
+        );
+        assert!(!state.closed);
+    }
+    state.key(Key::Down);
+    assert_eq!(state.selected.as_deref(), Some("north-b"));
+    state.key(Key::Tab);
+    assert_eq!(state.selected.as_deref(), Some("conflict"));
+    state.popup_size = Some((80, 16));
+    state.follow_selection = false;
+    for (start, first, expected_heading) in [(1, "north-b", true), (2, "conflict", false)] {
+        state.viewport_start.set(start);
+        let frame = state.layout(80, 16, true);
+        assert_eq!(state.viewport_start.get(), start, "{frame:?}");
+        let y = pane_y(&frame, first);
+        assert_eq!(
+            frame[y - 1].contains("Source: North project"),
+            expected_heading
+        );
+        assert!(!frame.iter().any(|line| line.contains("Pane north-a")));
+        let resumed = pane_y(&frame, "north-c");
+        assert!(frame[resumed - 1].contains("Source: North project"));
+        let mouse = state.mouse.borrow();
+        assert!(!mouse.hits.iter().any(|(_, y, _, _)| *y == resumed - 1));
+        assert!(mouse
+            .hits
+            .iter()
+            .any(|(_, y, _, hit)| *y == resumed && *hit == Hit::Pane("north-c".into())));
+    }
+    state.follow_selection = true;
+    for _ in 0..3 {
+        state.key(Key::Down);
+        let frame = state.layout(80, 16, true);
+        assert!(
+            frame
+                .iter()
+                .any(|line| selected_prefix(line) && line.contains("Pane")),
+            "{frame:?}"
+        );
+    }
+    state
+        .rows
+        .iter_mut()
+        .find(|row| row.id == "north")
+        .unwrap()
+        .pane = "TICKET-42 root".into();
+    let frame = state.layout(160, 30, false).join("\n");
+    assert!(!frame.contains("Source: North project"), "{frame}");
+    assert!(frame.contains("Source: South project"), "{frame}");
+
+    state.query.clear();
+    let frame = state.layout(80, 30, false);
+    assert!(!frame.iter().any(|line| line.contains("Source:")));
+    assert_eq!(
+        frame[pane_y(&frame, "conflict") - 1],
+        format!("      {}", "┄".repeat(72)),
+        "{frame:?}"
+    );
 }
