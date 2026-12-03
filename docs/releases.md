@@ -601,8 +601,8 @@ texts, not just SPDX expressions, including system startup/runtime package recor
 and the full system license files those records reference.
 `scripts/third-party-notices.py --write` uses offline, locked Cargo trees
 (`-e normal,build`) and metadata for `x86_64-unknown-linux-gnu` and
-`x86_64-pc-windows-gnu`. The current union inventory
-covers **82 unique active registry package versions**, including both `syn`
+`x86_64-pc-windows-gnu`. The current source union inventory
+covers **84 unique active registry package versions**, including both `syn`
 and `hashbrown` versions. Each package records exact name/version, crates.io
 provenance, Cargo.lock checksum, upstream license expression, and all packaged
 license, NOTICE, copyright and attribution files found by name recursively.
@@ -614,13 +614,15 @@ texts remain in the system inventory. Native input/member proof is still require
 No packages are downloaded. The conservative whole normal/build graph includes
 build-only/proc-macro dependencies; it is not a claim that every entry is linked.
 Dev-only and inactive-target dependencies are excluded.
-The retained Linux-only `generate_html(windows=False)` path reproduces historical
-compatibility notices; it is not the current default generation scope.
+The retained Linux-only `generate_html(windows=False)` path renders the input
+checkout's Linux graph; it is not the current default generation scope.
 
 The exact cached manifests identify `jsonc-parser 0.34.0` and `ratatui 0.30.2` as
 MIT, `serde_json 1.0.151` as MIT OR Apache-2.0, and
 `unicode-general-category 1.1.0` as Apache-2.0. `foldhash 0.2.0` has Zlib terms;
-`unicode-ident 1.0.26` additionally requires Unicode-3.0. Their actual upstream
+`unicode-ident 1.0.26` additionally requires Unicode-3.0. The current source graph
+adds `unicode-normalization 0.1.25` (MIT OR Apache-2.0) and its dependency
+`tinyvec 1.13.3` (Zlib OR Apache-2.0 OR MIT) on both targets. Their actual upstream
 texts, including copyright notices, are preserved. No single license selection
 is inferred from a multi-license expression.
 
@@ -650,10 +652,12 @@ checkouts. Tests materialize a real Git index with that conversion enabled and
 verify both preserved evidence and rejection/detection of changed evidence.
 The upstream Rust HTML
 SHA256 still identifies the original source bytes, not the Markdown rendition.
-Tests compare all 458 preformatted blocks in order, all prose and external links,
-and all 140 active packaged license/notice files against the exact local sources.
-The historical renderer, with its original newline normalization, reproduces the
-HTML hash from reviewed source
+For the current Linux graph, tests compare all 464 preformatted blocks in order,
+all prose and external links, and all 146 active packaged license/notice files
+against the exact local sources. Separate installer tests use the frozen
+historical Cargo manifest and lockfile, not the current graph, to reproduce the
+pinned compatibility notices. With its original newline normalization, the
+historical HTML reproduces the hash from reviewed source
 [`490b0d74dc866b6ed83786f7aaa5657c35db5c51`](https://github.com/eisenhauer-dev/herdr-crossroads/blob/490b0d74dc866b6ed83786f7aaa5657c35db5c51/THIRD-PARTY-NOTICES.html).
 On 2026-10-16, the public `v0.1.0` archive and its adjacent checksum were read
 and verified: archive SHA256
@@ -722,6 +726,14 @@ The profile preserves all exact package copyright texts and referenced full comm
 licenses. Common-license donor `base-files 13ubuntu10.5` is **not** claimed to be
 the runner's installed version: the gate checks those license bytes, not the donor
 package version. None of these packages was installed for this verification.
+
+For the later source notice refresh, the exact packages were retrieved from the
+[official Ubuntu snapshot at 2026-10-15 00:00 UTC](https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/).
+Their sizes and SHA256 values matched both its signed `noble-updates` package
+index and the existing profile. They were used in an isolated Ubuntu 24.04
+builder without changing host packages or the reviewed profile. The unchanged
+generator matched all 13 candidates and 11 notice/license files before
+regenerating. This does not change any published tag, archive, or installer pin.
 
 [Exact Ubuntu glibc source evidence](../LICENSES/glibc-2.39-0ubuntu8.9-startup.txt)
 records the DSC and both archive URLs/sizes/hashes, complete patched-file hashes

@@ -214,17 +214,17 @@ class NoticeTests(unittest.TestCase):
                 if path.is_file() and re.search(r"licen[cs]e|notice|copyright|copying|attribution", path.name, re.I):
                     self.assertIn("\n" + path.read_bytes().decode() + "\n", generated, str(path))
                     count += 1
-        self.assertEqual(count, 140)
+        self.assertEqual(count, 146)
 
     def test_output_is_markdown_with_every_original_verbatim_block(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         generated = generator["generate"](windows=False)
-        self.assertIn("78 unique registry package versions", generated)
+        self.assertIn("80 unique registry package versions", generated)
         self.assertTrue(generated.startswith("# Crossroads third-party notices\n"),
                         "notices must be genuine Markdown, not renamed HTML")
         original = generator["generate_html"]()
         self.assertEqual(hashlib.sha256(original.replace("\r\n", "\n").encode()).hexdigest(),
-                         "08b1ee55eea459afb4e0fe55c68ce91c2f1f815df9d1b9505ffecfdc9226b174")
+                         "5e7782bc2a3067c8c308c23a0f8285db842b7a6d4afab7b494bfeded23208879")
         class Blocks(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -248,7 +248,7 @@ class NoticeTests(unittest.TestCase):
                     self.current = None
         parser = Blocks()
         parser.feed(original)
-        self.assertEqual(len(parser.blocks), 458)
+        self.assertEqual(len(parser.blocks), 464)
         # Delimiters add one newline; the enclosed bytes, including all original
         # leading/trailing whitespace and decoded entities, remain untouched.
         self.assertEqual(re.findall(r"^(`{3,})\n(.*?)\n\1$", generated, re.M | re.S),
@@ -426,10 +426,11 @@ class NoticeTests(unittest.TestCase):
             tree = generator["command"]("cargo", "tree", "--offline", "--locked", "--target",
                                         target, "-e", "normal,build", "--prefix", "none")
             active.update(re.findall(r"^([\w-]+) v([^\s]+)", tree, re.M))
-        self.assertEqual(len(active) - 1, 82)
+        self.assertEqual(len(active) - 1, 84)
         self.assertIn(f"{len(active) - 1} unique registry package versions", generated)
         for text in ["foldhash 0.2.0", "unicode-ident 1.0.26", "LICENSE-UNICODE",
-                     "unicode-general-category 1.1.0", "### COPYING",
+                      "unicode-general-category 1.1.0", "tinyvec 1.13.3",
+                      "unicode-normalization 0.1.25", "### COPYING",
                      "Copyright notices for The Rust Standard Library"]:
             self.assertIn(text, generated)
 

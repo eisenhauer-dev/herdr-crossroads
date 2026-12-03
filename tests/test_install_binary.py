@@ -231,16 +231,25 @@ class InstallBinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.binary.read_bytes(), data)
 
+    def historical_notice_source(self, generator):
+        source = self.base / "historical-notices"
+        shutil.copytree(ROOT / "tests/fixtures/historical-notices", source)
+        shutil.copytree(ROOT / "LICENSES", source / "LICENSES")
+        (source / "src").mkdir()
+        (source / "src/main.rs").touch()
+        return patch.dict(generator["generate"].__globals__, ROOT=source)
+
     def check_published_html_requires_exact_version_and_equivalent_trusted_markdown(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         # Reproduce the exact published source notice without storing a second
         # multi-megabyte license fixture or reaching the network in tests.
-        legacy = generator["generate_html"]().replace("\r\n", "\n").encode()
+        with self.historical_notice_source(generator):
+            legacy = generator["generate_html"]().replace("\r\n", "\n").encode()
+            historical_markdown = generator["generate"](windows=False).encode()
         self.assertEqual(hashlib.sha256(legacy).hexdigest(),
                           "08b1ee55eea459afb4e0fe55c68ce91c2f1f815df9d1b9505ffecfdc9226b174")
         # The historical checkout must retain its exact Markdown inventory too;
         # the current Windows-expanded inventory is deliberately not equivalent.
-        historical_markdown = generator["generate"](windows=False).encode()
         self.assertEqual(hashlib.sha256(historical_markdown).hexdigest(),
                          "ba243d492753e7d6ce0832a14827d635c9066b354ed715456a492c46bde43e56")
         (self.repo / "THIRD-PARTY-NOTICES.md").write_bytes(historical_markdown)
@@ -328,7 +337,9 @@ class InstallBinaryTests(unittest.TestCase):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         # Freeze the v0.2.0 inventory by digest, independently of today's default
         # generator output; reproduce its verbatim sources without a duplicate fixture.
-        released = generator["generate"](windows=False).encode()
+        with self.historical_notice_source(generator):
+            released = generator["generate"](windows=False).encode()
+            expanded = generator["generate"]().encode()
         self.assertEqual(hashlib.sha256(released).hexdigest(),
                          "ba243d492753e7d6ce0832a14827d635c9066b354ed715456a492c46bde43e56")
         # Freeze the earlier Windows-expanded checkout too: today's added root
@@ -341,7 +352,7 @@ class InstallBinaryTests(unittest.TestCase):
             "This is conservative upstream attribution, not proof of the runner archive identity "
             "or final symbol contributions. Actual input hashes and member evidence require native GNU preparation. "
             "Review applicable component notices against that evidence before distribution.</p>")
-        expanded = (self.repo / "THIRD-PARTY-NOTICES.md").read_bytes().replace(
+        expanded = expanded.replace(
             generator["markdown"]("\n".join(windows)).strip().encode(),
             generator["markdown"]("\n".join(historical_windows)).strip().encode())
         self.assertEqual(hashlib.sha256(expanded).hexdigest(),
