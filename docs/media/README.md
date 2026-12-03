@@ -15,7 +15,8 @@ shortened from 3.48 to 0.80 seconds without cutting speech.
 The eight-second mouse section starts at 1:22.76:
 the pointer opens the mode badge, selects Agents, then switches back to Panes.
 Only that section has new Brian narration. All earlier voice lines and their
-order are preserved. No new GitHub attachment has been published for this cut.
+order are preserved. The [README player attachment](https://github.com/eisenhauer-dev/herdr-crossroads/issues/1#issuecomment-7372899428)
+was downloaded and verified byte-for-byte against this MP4.
 
 The November cut was 95.48 seconds
 (2,380 frames at 25 fps, H.264/AAC), SHA-256
@@ -28,7 +29,7 @@ archival excerpt shows an actual GPT-6 Luna reply; no new reply was generated
 for this cut. The previous movie's independent review and privacy acceptance
 apply only to the [October guided edition](recordings/guided-tour.md).
 The [GitHub attachment](https://github.com/eisenhauer-dev/herdr-crossroads/issues/1#issuecomment-7163571383)
-used by the README was downloaded and verified byte-for-byte against that preceding cut.
+previously used by the README was downloaded and verified byte-for-byte against that November cut.
 
 ## Narration use and attribution
 

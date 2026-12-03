@@ -17,11 +17,9 @@ your session.
 
 ## Crossroads Demo - voiceover by elevenlabs.io
 
-[Watch the updated Crossroads demo (MP4, 1:41)](docs/media/crossroads-circular-tour.mp4)
+https://github.com/user-attachments/assets/a724ad62-226e-4f1c-9097-aff9684bbac0
 
-Earlier cut (1:35):
-
-https://github.com/user-attachments/assets/71d67adc-c520-4eb7-95f1-665f80a478b6
+[Download the Crossroads demo (MP4, 1:41)](docs/media/crossroads-circular-tour.mp4)
 
 The updated demo shows searching and focusing panes, switching between Panes and Agents with the mouse, watching a
 blocked agent move above unblocked agents, and previewing a theme without saving.
