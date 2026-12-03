@@ -51,6 +51,38 @@ jobs:
         ])
         self.assertIn("        with:\n          persist-credentials: false\n", self.workflow)
 
+    def test_build_and_profile_dependent_tests_use_offline_isolated_builder(self):
+        package = self.workflow.split("        id: package\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("docker run --rm --pull=never --network=none --read-only", package)
+        self.assertIn('--user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges', package)
+        self.assertEqual(re.findall(r"dst=(/[\w/.-]+)(,readonly)?", package),
+                         [("/work", ",readonly"), ("/work/target", ""), ("/opt/rustup/toolchain", ",readonly"),
+                          ("/cargo", "")])
+        self.assertIn("--env CARGO_NET_OFFLINE=true", package)
+        self.assertRegex(package, r"sh -eu -c '\n(?s:.*?)python3 scripts/third-party-notices.py --check\n"
+                                  r"(?s:.*?)python3 tests/test_build_linux.py\n(?s:.*?)sh scripts/build-linux.sh\n")
+        for forbidden in ("--privileged", "--device", "--cap-add", "docker.sock", "--env-file", "GITHUB_TOKEN"):
+            self.assertNotIn(forbidden, self.workflow)
+
+    def test_builder_source_is_pinned_and_signed_without_weakening_apt(self):
+        builder = (ROOT / ".github/workflows/linux-builder.Dockerfile").read_text()
+        self.assertIn("ubuntu-base-24.04.5-base-amd64.tar.gz", self.workflow)
+        self.assertIn("e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86", self.workflow)
+        self.assertLess(self.workflow.index("sha256sum --check"), self.workflow.index("docker build"))
+        self.assertEqual(builder.count("https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/"), 2)
+        self.assertEqual(builder.count("signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg"), 2)
+        install = "apt-get install"
+        self.assertIn(install, builder)
+        self.assertTrue(builder.split(install, 1)[0].endswith(r"""    && (cd /var/lib/apt/lists && printf '%s\n' \
+      'cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0  snapshot.ubuntu.com_ubuntu_20261015T000000Z_dists_noble_InRelease' \
+      '44ee060d339e5a3840a385273ca174eda716f44f11eb5d7e7c40e7aa72b5c074  snapshot.ubuntu.com_ubuntu_20261015T000000Z_dists_noble-updates_InRelease' \
+      | sha256sum --check) \
+    && DEBIAN_FRONTEND=noninteractive """),
+                        "both pinned InRelease files must pass sha256sum before the first APT install")
+        self.assertIn("ENV PATH=/opt/rustup/toolchain/bin:", builder)
+        for forbidden in ("trusted=yes", "--allow-unauthenticated", "Check-Valid-Until", "--allow-downgrades"):
+            self.assertNotIn(forbidden, builder)
+
     def test_all_gates_run_in_order_without_partial_keymap_flag(self):
         commands = [
             "python3 tests/test_ci_workflow.py",
@@ -60,7 +92,6 @@ jobs:
             "python3 tests/test_git_hooks.py",
             "python3 tests/test_pr_source_policy.py",
             "python3 tests/test_version.py",
-            "python3 tests/test_build_linux.py",
             "python3 tests/test_build_provenance.py",
             "python3 tests/test_install_binary.py",
             "python3 tests/test_windows_distribution.py",
@@ -69,6 +100,7 @@ jobs:
             "python3 tests/test_setup_keybind.py",
             "python3 tests/test_distribution_helpers.py",
             "python3 tests/test_release_install_helpers.py",
+            "python3 tests/test_build_linux.py",
             "sh scripts/build-linux.sh",
             'python3 -u tests/test_release_install.py target/herdr-acceptance "target/builds/${{ steps.package.outputs.artifact }}.tar.gz"',
         ]
@@ -101,12 +133,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 ''')
-        self.assertIn('''        id: package
-        run: |
-          version=$(python3 scripts/check-version.py)
-          sh scripts/build-linux.sh
-          printf 'artifact=herdr-crossroads-%s-x86_64-unknown-linux-gnu\\n' "$version" >> "$GITHUB_OUTPUT"
-''', upload[0])
+        package = upload[0].split("        id: package\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn('version=$(python3 scripts/check-version.py)', package)
+        self.assertTrue(package.endswith(
+            '''          printf 'artifact=herdr-crossroads-%s-x86_64-unknown-linux-gnu\\n' "$version" >> "$GITHUB_OUTPUT"\n'''))
         self.assertNotIn("target/builds/*", self.workflow)
         self.assertNotIn("if: always()", self.workflow)
         self.assertNotIn("target/release/", self.workflow)

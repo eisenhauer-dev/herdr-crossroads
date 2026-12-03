@@ -43,11 +43,10 @@ jobs:
         run: python3 -B -m unittest discover -s tests -p test_pty_readers.py
       - name: Check optional Git hooks
         run: python3 tests/test_git_hooks.py
-      - name: Check Linux build helper
+      - name: Check build, installer, and distribution helpers
         run: |
           python3 tests/test_pr_source_policy.py
           python3 tests/test_version.py
-          python3 tests/test_build_linux.py
           python3 tests/test_build_provenance.py
           python3 tests/test_install_binary.py
           python3 tests/test_windows_distribution.py
@@ -56,11 +55,40 @@ jobs:
           python3 tests/test_setup_keybind.py
           python3 tests/test_distribution_helpers.py
           python3 tests/test_release_install_helpers.py
+      - name: Prepare reviewed Ubuntu build environment
+        run: |
+          context=$(mktemp -d "$RUNNER_TEMP/crossroads-image.XXXXXXXX")
+          base=ubuntu-base-24.04.5-base-amd64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/$base" -o "$context/$base"
+          printf '%s  %s\n' e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86 "$context/$base" \
+            | sha256sum --check
+          cp /etc/ssl/certs/ca-certificates.crt "$context/"
+          docker build --platform linux/amd64 --tag crossroads-linux-ci \
+            --file .github/workflows/linux-builder.Dockerfile "$context"
+          mkdir -p "$RUNNER_TEMP/crossroads-cargo"
+          cp -a "${CARGO_HOME:-$HOME/.cargo}/registry" "$RUNNER_TEMP/crossroads-cargo/"
       - name: Build, test, and package Linux binary
         id: package
         run: |
           version=$(python3 scripts/check-version.py)
-          sh scripts/build-linux.sh
+          toolchain=$(rustc --print sysroot)
+          docker run --rm --pull=never --network=none --read-only \
+            --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp:exec,nosuid,nodev,mode=1777 \
+            --mount "type=bind,src=$PWD,dst=/work,readonly" \
+            --mount "type=bind,src=$PWD/target,dst=/work/target" \
+            --mount "type=bind,src=$toolchain,dst=/opt/rustup/toolchain,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/crossroads-cargo,dst=/cargo" \
+            --env HOME=/tmp/opencode --env RUSTUP_HOME=/opt/rustup --env RUSTUP_TOOLCHAIN="$RUSTUP_TOOLCHAIN" \
+            --env CARGO_HOME=/cargo --env CARGO_NET_OFFLINE=true \
+            --workdir /work crossroads-linux-ci sh -eu -c '
+              umask 022
+              mkdir -p -m 700 /tmp/opencode
+              python3 scripts/third-party-notices.py --check
+              python3 tests/test_build_linux.py
+              sh scripts/build-linux.sh
+            '
           printf 'artifact=herdr-crossroads-%s-x86_64-unknown-linux-gnu\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Prepare pinned Herdr for isolated installation
         run: |

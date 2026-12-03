@@ -76,9 +76,12 @@ done
 printf 'cc -Wl,-Map=fixture\nLLD fixture\n'
 ''')
         self.tool("gcc", '#!/bin/sh\ncase "$1" in --version) echo "gcc fixture";; *) exec /usr/bin/gcc "$@";; esac\n')
-        self.tool("rustc", '#!/bin/sh\nprintf "%s\\n" "rustc 1.99.0 (b940084d7 2026-09-28)"\n')
+        self.tool("rustc", '#!/bin/sh\ncase "$*" in "--print sysroot") echo /fixture-rust;; *) printf "%s\\n" "rustc 1.99.0 (b940084d7 2026-09-28)";; esac\n')
         self.tool("python3", f'''#!/bin/sh
-case "$1" in scripts/check-version.py|scripts/third-party-notices.py|scripts/build-provenance.py) exec "{sys.executable}" "$@";; esac
+case "$1" in
+    scripts/check-version.py|scripts/third-party-notices.py|scripts/build-provenance.py) exec "{sys.executable}" "$@";;
+    tests/test_build_linux.py) [ "$(umask)" = 0022 ] || exit 21; exit "${{FIXTURE_STATUS:-0}}";;
+esac
 printf 'pty|%s\n' "$*" >> "$CALL_LOG"
 test "$(cat "$2")" = 'fresh binary' || exit 98
 test "$1" != "tests/pty_${{FAIL_GATE:-none}}.py" || exit 23
@@ -236,17 +239,41 @@ test "$1" != "tests/pty_${{FAIL_GATE:-none}}.py" || exit 23
         script = "\n".join(line[10:] for line in step.splitlines())
         metadata = self.repo / "workflow-output"
         self.env["GITHUB_OUTPUT"] = str(metadata)
-        for failure in ["build", "version", None]:
+        self.env["RUNNER_TEMP"] = str(self.repo)
+        self.env["RUSTUP_TOOLCHAIN"] = "1.99.0"
+        # Exercise the actual workflow shell, substituting only the container
+        # boundary and the nested invocation of this test suite.
+        self.tool("docker", '''#!/bin/sh
+set -eu
+test "$1" = run
+while [ "$1" != crossroads-linux-ci ]; do shift; done
+shift
+exec "$@"
+''')
+        self.tool("dpkg-query", '''#!/bin/sh
+if [ "${PROFILE_DRIFT:-0}" = 1 ] && [ "$1" = -W ]; then
+    printf 'unknown glibc unknown\\n'
+else
+    exec /usr/bin/dpkg-query "$@"
+fi
+''')
+        for failure in ["profile", "fixture", "build", "version", None]:
             with self.subTest(failure=failure):
                 metadata.write_text("")
+                self.env["PROFILE_DRIFT"] = "1" if failure == "profile" else "0"
+                self.env["FIXTURE_STATUS"] = "20" if failure == "fixture" else "0"
                 self.env["BUILD_STATUS"] = "19" if failure == "build" else "0"
                 (self.repo / "herdr-plugin.toml").write_text(
                     'version = "0.2.0"\n' if failure == "version" else 'version = "0.0.1"\n')
                 result = subprocess.run(["sh", "-e", "-c", script], cwd=self.repo,
-                                        env=self.env, text=True, capture_output=True)
+                                        env=self.env, text=True, capture_output=True, umask=0o077)
                 if failure:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(metadata.read_text(), "")
+                    if failure == "profile":
+                        self.assertIn("reviewed system builder", result.stderr)
+                    if failure == "fixture":
+                        self.assertEqual(result.returncode, 20)
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(metadata.read_text(), f"artifact={ARCHIVE.removesuffix('.tar.gz')}\n")

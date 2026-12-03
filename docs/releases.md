@@ -538,7 +538,9 @@ missing assets/fallbacks and pending checks below retain their original scope.
 
 ## Local preflight and review
 
-From the repository root, with already-installed tooling and cached dependencies:
+Run from the repository root with already-installed tooling, cached dependencies,
+and system inputs that exactly match one of the
+[reviewed Linux builder profiles](builds.md#build-and-verify-locally).
 
 ```sh
 export CARGO_NET_OFFLINE=true
@@ -569,6 +571,31 @@ tar -tvzf target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz
 This block is the Linux preflight. On each native Mac use the corresponding
 [macOS helper/prerequisites](builds.md#macos-020-preparation) instead of the Linux
 build/archive commands; also check `tests/test_macos_workflow.py`.
+
+### Linux CI build environment
+
+The public Linux job keeps formatting, Clippy, Rust tests, and the portable
+helper checks on the GitHub-hosted Ubuntu runner. The Linux build-helper
+suite and the actual release link, four full PTYs, and packaging run in a
+container because the runner's installed GCC and glibc inputs can drift.
+The [container recipe](../.github/workflows/linux-builder.Dockerfile) uses
+the SHA256-pinned official Ubuntu Base 24.04.5 amd64 tarball and APT's signed,
+hash-pinned `noble` and `noble-updates` indexes from the
+[2026-10-15 00:00 UTC Ubuntu snapshot](https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/).
+This preserves the existing reviewed Ubuntu profile, not a new profile.
+If the base or indexes become unavailable, or installed inputs no longer
+match, CI fails rather than falling back to the runner or a newer snapshot.
+
+The build container reuses the runner's pinned Rust 1.99.0 toolchain read-only
+and a copy of the Cargo registry populated by the locked Cargo tests. It checks
+the notices against the actual installed inputs before any package work.
+Repository source is read-only and the build runs as the runner's unprivileged
+user without network access, added capabilities, or credentials. Only the
+staged Cargo cache and `target/` are shared writable. The container uses
+`umask 022` so the archived binary remains executable for all users. The normal
+runner then uses the pinned Herdr to install and test the exact resulting
+archive before uploading it, its checksum, and the same link map and provenance
+sidecars.
 
 The helper builds the locked optimized explicit-target binary and runs all four
 full PTYs (latency, render, keymaps, hints) before packaging. Cargo tests' partial
