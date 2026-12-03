@@ -50,8 +50,10 @@ class BuildLinuxTests(unittest.TestCase):
         self.bin = Path(self.temporary.name) / "bin"
         self.bin.mkdir()
         self.log = Path(self.temporary.name) / "calls"
+        home = Path(self.temporary.name) / "home"
+        home.mkdir()
         self.env = {
-            "PATH": f"{self.bin}:/usr/bin:/bin", "LC_ALL": "C",
+            "PATH": f"{self.bin}:/usr/bin:/bin", "LC_ALL": "C", "HOME": str(home),
             "CALL_LOG": str(self.log),
             # A caller's Cargo output override must not select an old binary.
             "CARGO_TARGET_DIR": str(self.repo / "other-target"),

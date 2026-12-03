@@ -907,10 +907,12 @@ publication job.
 
 The helper-test step includes `python3 tests/test_pr_source_policy.py`,
 `python3 tests/test_version.py`,
-`python3 tests/test_build_linux.py`, `python3 tests/test_build_provenance.py`,
+`python3 tests/test_build_provenance.py`,
 `python3 tests/test_install_binary.py`, and
 `python3 tests/test_distribution_helpers.py`,
-also present in the local preflight list above. Full notice reproduction is an
+also present in the local preflight list above. The packaging step runs
+`python3 tests/test_build_linux.py` inside the reviewed Ubuntu container, after
+the notice check and before `sh scripts/build-linux.sh`. Full notice reproduction is an
 additional local-builder check, not an existing CI helper step. Installer unit tests use synthetic assets
 and isolated destinations, not a live installation or real Herdr integration.
 Distribution helper tests validate fixture preparation and current PTY cells
