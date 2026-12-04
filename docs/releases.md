@@ -541,6 +541,8 @@ missing assets/fallbacks and pending checks below retain their original scope.
 Run from the repository root with already-installed tooling, cached dependencies,
 and system inputs that exactly match one of the
 [reviewed Linux builder profiles](builds.md#build-and-verify-locally).
+The workflow test requires `/usr/lib/apt/apt-helper` and permission to bind a
+local HTTP server to `127.0.0.1` on an ephemeral port.
 
 ```sh
 export CARGO_NET_OFFLINE=true
@@ -583,8 +585,26 @@ the SHA256-pinned official Ubuntu Base 24.04.5 amd64 tarball and APT's signed,
 hash-pinned `noble` and `noble-updates` indexes from the
 [2026-10-15 00:00 UTC Ubuntu snapshot](https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/).
 This preserves the existing reviewed Ubuntu profile, not a new profile.
-If the base or indexes become unavailable, or installed inputs no longer
-match, CI fails rather than falling back to the runner or a newer snapshot.
+APT plans the complete transaction, including transitive dependencies, from
+those indexes. A [CI helper](../.github/workflows/linux-builder-packages.sh)
+fetches its exact payloads in parallel, with bounded retries across the pinned
+snapshot, the official Ubuntu archive, and nearby official snapshots. These
+alternatives are payload endpoints only: they cannot change package selection.
+APT verifies each download against the selected index's SHA256, and the helper
+checks the size before staging it under APT's cache filename. Installation
+uses the same transaction with downloads and container networking disabled.
+If the base, indexes, or any exact payload are unavailable, or installed inputs
+no longer match, CI fails rather than using the runner or a different index.
+
+On 2026-12-04 a local rootless check of the pinned Ubuntu Base started with
+empty package lists and archives. Both `InRelease` pins passed, all 76 planned
+payloads were fetched from official endpoints, and APT installed all 76 in an
+isolated network namespace. With only the exact Git payload missing, offline
+installation failed without changing the dpkg status. The local check used
+Bubblewrap with a single mapped UID, not the hosted Docker executor. The previous
+[hosted run, attempt 2](https://github.com/eisenhauer-dev/herdr-crossroads/actions/runs/47127739618/attempts/2)
+failed on HTTP 502/503 before this repair; the changed workflow still needs a
+fresh hosted run.
 
 The build container reuses the runner's pinned Rust 1.99.0 toolchain read-only
 and a copy of the Cargo registry populated by the locked Cargo tests. It checks

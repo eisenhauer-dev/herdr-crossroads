@@ -64,6 +64,7 @@ jobs:
           printf '%s  %s\n' e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86 "$context/$base" \
             | sha256sum --check
           cp /etc/ssl/certs/ca-certificates.crt "$context/"
+          cp .github/workflows/linux-builder-packages.sh "$context/"
           docker build --platform linux/amd64 --tag crossroads-linux-ci \
             --file .github/workflows/linux-builder.Dockerfile "$context"
           mkdir -p "$RUNNER_TEMP/crossroads-cargo"
