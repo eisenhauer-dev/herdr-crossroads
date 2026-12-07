@@ -154,6 +154,7 @@ herdr plugin install eisenhauer-dev/herdr-crossroads
 
 This follows the public default branch (`main`) and downloads the checkout's matching
 version and platform binary, currently **0.3.1** on all four published targets.
+The local `develop` checkout prepares **0.4.0**; it is not a public release.
 To pin the release checkout, use
 `herdr plugin install eisenhauer-dev/herdr-crossroads --ref v0.3.1`.
 However, the Windows config-ACL helper fix was merged after that tag in

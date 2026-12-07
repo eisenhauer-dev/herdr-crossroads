@@ -67,7 +67,7 @@ class NoticeTests(unittest.TestCase):
                 return PureWindowsPath(super().relative_to(*other))
 
         windows_root = WindowsRelativePath(ROOT)
-        relative = (windows_root / "LICENSES/ubuntu-24.04-system.json").relative_to(windows_root)
+        relative = (windows_root / "LICENSES/ubuntu-24.04-20261207-system.json").relative_to(windows_root)
         self.assertIsInstance(relative, PureWindowsPath)
         self.assertIn("\\", str(relative))
         with patch.dict(system_notices.__globals__, ROOT=windows_root):
@@ -86,7 +86,7 @@ class NoticeTests(unittest.TestCase):
     def test_autocrlf_checkout_preserves_pinned_notice_evidence(self):
         evidence = sorted((ROOT / "LICENSES").glob("*-system.json"))
         evidence += sorted((ROOT / "LICENSES").glob("glibc-*-startup.txt"))
-        self.assertEqual(len(evidence), 4)
+        self.assertEqual(len(evidence), 6)
         with tempfile.TemporaryDirectory(dir="/tmp/opencode", prefix="crossroads-notice-checkout-") as temporary:
             repo = Path(temporary)
 
@@ -118,6 +118,8 @@ class NoticeTests(unittest.TestCase):
                     path = repo / source.relative_to(ROOT)
                     self.assertEqual(path.read_bytes(), source.read_bytes(), str(source))
                 for source in evidence:
+                    if source.name in ("ubuntu-24.04-system.json", "glibc-2.39-0ubuntu8.9-startup.txt"):
+                        continue  # Historical bytes are preserved but not read by the current gate.
                     path = repo / source.relative_to(ROOT)
                     original = path.read_bytes()
                     path.write_bytes(original.replace(b"\n", b"\r\n"))
@@ -223,8 +225,15 @@ class NoticeTests(unittest.TestCase):
         self.assertTrue(generated.startswith("# Crossroads third-party notices\n"),
                         "notices must be genuine Markdown, not renamed HTML")
         original = generator["generate_html"]()
-        self.assertEqual(hashlib.sha256(original.replace("\r\n", "\n").encode()).hexdigest(),
-                         "5e7782bc2a3067c8c308c23a0f8285db842b7a6d4afab7b494bfeded23208879")
+        previous_profiles = (("local-glibc-2.43", "2.43-2ubuntu2.4"), ("ubuntu-24.04", "2.39-0ubuntu8.9"))
+        with patch.dict(generator["system_notices"].__globals__, SYSTEM_PROFILES=previous_profiles):
+            previous_system = "\n".join(generator["system_notices"](validate_installed=False))
+        current_system = "\n".join(generator["system_notices"](validate_installed=False))
+        ending = "\n</body></html>\n"
+        self.assertTrue(original.endswith(current_system + ending))
+        previous = original.removesuffix(current_system + ending) + previous_system + ending
+        self.assertEqual(hashlib.sha256(previous.replace("\r\n", "\n").encode()).hexdigest(),
+                          "5e7782bc2a3067c8c308c23a0f8285db842b7a6d4afab7b494bfeded23208879")
         class Blocks(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -296,9 +305,9 @@ class NoticeTests(unittest.TestCase):
     def test_reviewed_profiles_require_untampered_sources_and_notice_bytes(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         original = Path.read_bytes
-        targets = ["LICENSES/ubuntu-24.04-system.json",
+        targets = ["LICENSES/ubuntu-24.04-20261207-system.json",
                    "LICENSES/local-glibc-2.43-system.json",
-                   "LICENSES/glibc-2.39-0ubuntu8.9-startup.txt",
+                   "LICENSES/glibc-2.39-0ubuntu8.12-startup.txt",
                    "LICENSES/glibc-2.43-2ubuntu2.4-startup.txt"]
         for target in targets:
             for missing in [False, True]:
@@ -317,10 +326,23 @@ class NoticeTests(unittest.TestCase):
                     with self.assertRaises((ValueError, FileNotFoundError)):
                         generator["system_notices"]()
 
+    def test_historical_ubuntu_profile_is_preserved_but_not_accepted_for_new_builds(self):
+        generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
+        raw = (ROOT / "LICENSES/ubuntu-24.04-system.json").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "65e704e03ba5c44b749bca2c50b599d540475fd887e137929741f1aa9c41591f")
+        historical = json.loads(raw)
+        evidence = (ROOT / historical["glibc_evidence"]["path"]).read_bytes()
+        self.assertEqual(hashlib.sha256(evidence).hexdigest(), historical["glibc_evidence"]["sha256"])
+        with patch.dict(generator["system_notices"].__globals__,
+                        installed_system=lambda: (historical["candidates"], historical["notices"])):
+            with self.assertRaisesRegex(ValueError, "reviewed system builder"):
+                generator["system_notices"]()
+
     def test_both_reviewed_builders_match_but_unknown_or_incomplete_inputs_fail(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         baseline = generator["system_notices"]()
-        for name in ["local-glibc-2.43", "ubuntu-24.04"]:
+        for name in ["local-glibc-2.43", "ubuntu-24.04-20261207"]:
             profile = json.loads((ROOT / f"LICENSES/{name}-system.json").read_text())
             with patch.dict(generator["system_notices"].__globals__,
                             installed_system=lambda: (profile["candidates"], profile["notices"])):
@@ -348,7 +370,7 @@ class NoticeTests(unittest.TestCase):
     def test_verified_glibc_startup_headers_are_delivered(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
         generated = generator["generate"]()
-        for version in ["2.43-2ubuntu2.4", "2.39-0ubuntu8.9"]:
+        for version in ["2.43-2ubuntu2.4", "2.39-0ubuntu8.12"]:
             path = ROOT / f"LICENSES/glibc-{version}-startup.txt"
             self.assertTrue(path.is_file(), "exact glibc startup exception headers must be checked in")
             text = path.read_text()

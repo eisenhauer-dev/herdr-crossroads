@@ -10,7 +10,7 @@ for the version contract and separate approval/verification boundaries.
 [Latest release](https://github.com/eisenhauer-dev/herdr-crossroads/releases/tag/v0.3.1)
 (2026-11-10) for Linux, macOS and Windows GNU, with the disclosed Windows
 compatibility and provenance limits. The checkout's package/manifest version is
-**0.3.1**; current commands prepare local assets without changing public releases.
+**0.4.0**; current commands prepare local assets without changing public releases.
 The default branch's post-tag Windows ACL helper fix requires updated scripts in
 the actual plugin checkout, not a rebuilt 0.3.1 binary. A pinned `v0.3.1` checkout
 does not contain that fix; 0.3.0 binaries lack setup dispatch and must be upgraded.
@@ -245,7 +245,7 @@ This is not new real-Herdr Windows managed-install CI, Windows 10/11 certificati
 or a rewrite of the historical diagnostic/refusal receipts.
 
 Outputs under `target/builds/` currently use
-`herdr-crossroads-0.3.1-x86_64-pc-windows-gnu` with `.tar.gz`, `.tar.gz.sha256`,
+`herdr-crossroads-0.4.0-x86_64-pc-windows-gnu` with `.tar.gz`, `.tar.gz.sha256`,
 `.provenance.json`, and `.link.map` suffixes. They derive from the canonical package
 version; historical 0.2.0 outputs below remain unchanged. CI uploads exactly
 these four files as a
@@ -546,7 +546,7 @@ no compiler or runtime DLL is distributed. Byte/hash checks reject binary, map,
 provenance, tool or readable input changes during testing; installed bytes are
 checked again after acceptance. Failures remove selected preparation outputs.
 
-Notices now derive the **82-package** Linux/GNU Windows union, including
+The [current Linux/GNU Windows Cargo inventory](releases.md#license-inventory-and-verification) includes
 `winapi-x86_64-pc-windows-gnu 0.4.0`. That published crate omitted license files;
 the generator checks exact upstream workspace MIT/Apache license hashes using
 cached `winapi 0.3.9` texts, not its unrelated binary `libwinapi_oemlicense.a`.
@@ -907,7 +907,7 @@ there is no post-test signing, stripping or other binary mutation. These are
 authenticate a publisher or establish Gatekeeper acceptance.
 
 For each target, current local preparation output under `target/builds/` uses
-`herdr-crossroads-0.3.1-<target>` with `.tar.gz`, `.tar.gz.sha256`,
+`herdr-crossroads-0.4.0-<target>` with `.tar.gz`, `.tar.gz.sha256`,
 `.provenance.json`, and `.link.map` suffixes. The archive has the same four-member
 contract as Linux, normalized root ownership and modes 0755 (binary)/0644 (others).
 Handled build, notice, inspection, PTY or packaging failures remove the selected
@@ -1037,7 +1037,8 @@ package entry in `Cargo.lock`, and `herdr-plugin.toml` agree on a canonical stab
 Cargo or the PTYs; prerelease and build-metadata suffixes are not supported.
 It also checks the checked-in notice inventory's manifest/lock fingerprint and
 exact `rustc --version`, then requires an exact match to one of the two reviewed
-system profiles under `LICENSES/`: local glibc 2.43 or actual Ubuntu 24.04 CI.
+system profiles under `LICENSES/`: local glibc 2.43 or the pinned Ubuntu 24.04
+CI container. The earlier Ubuntu profile remains historical evidence.
 Resolved GCC candidate paths, object hashes, binary/source package versions and
 full installed copyright/common-license bytes must match. Both profiles and their
 matching source-header evidence must be present and internally hash-consistent;
@@ -1060,13 +1061,13 @@ Only after all four full PTYs pass does it package the archive. A successful
 invocation leaves these ignored outputs (JSON/map are collected before the PTYs):
 
 ```text
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.provenance.json
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.link.map
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.provenance.json
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.link.map
 ```
 
-These names use the checkout version `0.3.1`, not a fixed literal in the
+These names use the checkout version `0.4.0`, not a fixed literal in the
 helper. Other versions' outputs are left untouched and never selected as this
 invocation's artifacts. The helper does not write `GITHUB_OUTPUT` or other workflow
 metadata into caller-selected files.
@@ -1084,7 +1085,7 @@ Checksums detect corruption, not authenticity or publisher identity.
 
 This describes new local/CI builds, not a replacement of the published `v0.1.0`
 assets, which still contain `THIRD-PARTY-NOTICES.html`. They remain immutable;
-new 0.3.1 outputs are separate artifacts from both published 0.1.0 and 0.2.0.
+new 0.4.0 outputs are separate from all published artifacts.
 Do not publish or replace assets without separate approval. The current installer
 supports that exact historical HTML through the
 [pinned compatibility contract](installation.md#validation-and-failure-behavior).
@@ -1134,12 +1135,11 @@ installer inputs. A missing/empty map or collection error blocks packaging; fail
 gates remove current-version sidecars alongside the archive/checksum. Do not reuse
 historical evidence for a new binary or builder.
 
-The canonical notices conservatively include both reviewed builders in stable
-order, not just the current host. The Ubuntu profile was reconciled against exact
-official package payloads matching the actual PR run's candidate hashes; it is not
-a relabeled local inventory. [Source/package provenance and limits](releases.md#ubuntu-2404-system-profile)
-include the exact patched glibc headers. The mandatory pre-build system check has
-passed locally and in the [fresh Ubuntu CI run](#current-001-public-pipeline-evidence).
+The canonical notices conservatively include both active builders in stable
+order, not just the current host. The [active Ubuntu profile](releases.md#active-ubuntu-2404-system-profile)
+reconciles an installed snapshot builder against exact authenticated package
+payloads and patched glibc source. The [historical hosted CI gate](#current-001-public-pipeline-evidence)
+used an earlier profile; it does not verify the refreshed builder.
 Neither a profile match nor collection proves linked contributions or distribution
 readiness: retain the manual matching raw-map/ELF release gate.
 
@@ -1161,7 +1161,7 @@ this is not evidence of the Ubuntu 24.04 runner's glibc version.
 Verify the archive from the repository root:
 
 ```sh
-(cd target/builds && sha256sum -c herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz.sha256)
+(cd target/builds && sha256sum -c herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256)
 ```
 
 After extracting the tar into a separate empty directory, run

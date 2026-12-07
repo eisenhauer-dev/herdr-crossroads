@@ -127,8 +127,9 @@ action in an updated source/linked checkout; the exact Windows build was unrecor
 See the historical [MSVC/SDK attribution boundary](docs/builds.md#msvc-and-sdk-attribution-gate)
 and the current GNU evidence in the build guide. The Windows pane is `crossroads-windows`. The opt-in
 `setup-keybind` action dispatches through the binary before UI/IPC/config loading,
-using `python` on Windows and `python3` on Unix (3.11+). It requires the matching
-0.3.1 binary, manifest and helper; old 0.3.0 binaries cannot run the dispatcher.
+using `python` on Windows and `python3` on Unix (3.11+). Use the released 0.3.1
+binary or a rebuilt source binary, with its matching manifest and helper. The
+Agent entry requires the source build; 0.3.0 binaries cannot run the dispatcher.
 Upgrade/rebuild a 0.3.0 binary before using this action. With 0.3.1 already present,
 the post-tag Windows ACL fix in [PR #20](https://github.com/eisenhauer-dev/herdr-crossroads/pull/20)
 needs updated checkout scripts, not a rebuilt binary; pinned `v0.3.1` scripts lack it.
@@ -287,8 +288,9 @@ See [local release preparation](docs/releases.md) for matching Cargo/plugin vers
 the complete gate sequence, asset review, and separate remote approvals. This
 prepares versioned artifacts; publication remains a separately authorized action.
 Released `0.3.1` covers all four Linux/macOS/Windows GNU targets; the local
-manifest/package version is also `0.3.1`. Publication does not broaden the
-platform verification limits above or authorize further remote actions. Published `0.1.0` is the
+manifest/package version is `0.4.0` for unpublished preparation. Publication
+does not broaden the platform verification limits above or authorize further
+remote actions. Published `0.1.0` is the
 first regular Linux release for
 `x86_64-unknown-linux-gnu` only, originally published as Latest on 2026-10-16 with four
 [reviewed clean CI assets](docs/builds.md#regular-010-public-pipeline-evidence),

@@ -3,8 +3,9 @@
 Released **0.3.1** is the regular
 [Latest release](https://github.com/eisenhauer-dev/herdr-crossroads/releases/tag/v0.3.1)
 (2026-11-10), with assets for Linux x86_64 glibc, Apple Silicon/Intel
-**macOS 15.0+**, and Windows x86_64 GNU. The package/manifest version is **0.3.1**.
-It includes the native setup dispatcher; **0.3.0 binaries remain immutable** and
+**macOS 15.0+**, and Windows x86_64 GNU. The local package/manifest version is
+**0.4.0**, not yet published. The 0.3.1 release includes the native setup
+dispatcher; **0.3.0 binaries remain immutable** and
 cannot run that dispatcher. The default-branch source additionally contains the
 post-tag Windows ACL append fix from [PR #20](https://github.com/eisenhauer-dev/herdr-crossroads/pull/20).
 An existing 0.3.1 binary needs only the updated actual plugin checkout's helper
@@ -59,7 +60,8 @@ The released 0.3.1 dispatcher and current helper support Windows. The manifest u
 `crossroads-windows` pane pointing to `./target/release/herdr-crossroads.exe`.
 The `crossroads` pane remains **Linux/macOS-only**. The updated `setup-keybind`
 action supports all three platforms and selects `crossroads-windows` on Windows;
-it requires a 0.3.1 binary as well as the matching manifest/helper. For the post-tag
+use the released 0.3.1 binary or a current source build, with its matching manifest
+and helper. The Agent entry requires the source build. For the post-tag
 ACL fix, update the scripts in the checkout Herdr actually uses (or the linked
 source checkout), not an unrelated clone; no new 0.3.1 binary is needed. A pinned
 `v0.3.1` checkout does not contain that later fix. Do not copy the Unix
@@ -100,8 +102,9 @@ an all-functions test or Windows-version certification. See the
 
 The installer selects `x86_64-pc-windows-gnu` for an AMD64/x86_64 host reporting
 Windows version 10 or newer; old/unknown versions and other architectures fail.
-It expects the current version's `.tar.gz` plus checksum, currently
-`herdr-crossroads-0.3.1-x86_64-pc-windows-gnu.tar.gz[.sha256]`, with exactly
+It expects the checkout version's `.tar.gz` plus checksum. For local `0.4.0`
+preparation this is `herdr-crossroads-0.4.0-x86_64-pc-windows-gnu.tar.gz[.sha256]`,
+with exactly
 `herdr-crossroads.exe`, `herdr-crossroads.exe.sha256`, `LICENSE`, and
 `THIRD-PARTY-NOTICES.md`. Common checksum/notice/member checks precede native
 writes; the binary must pass AMD64 PE32+ console-executable header checks, not
@@ -185,8 +188,9 @@ Python **3.11+** must still be available on the server's `PATH`; no `python3`
 alias is required on Windows. Rust `Command` permits omitting `.exe` here;
 Herdr v0.9.5 resolves this relative program against the plugin root.
 Installation/build hooks, startup and opening Crossroads never run this helper;
-only explicit invocation opts into the host-config write. Existing installs need
-a **0.3.1 binary, manifest and helper** for dispatch. Published 0.3.0 binaries do
+only explicit invocation opts into the host-config write. Dispatch works with the
+released 0.3.1 binary or a rebuilt source binary and its matching manifest and
+helper. Use the source build for the Agent entry. Published 0.3.0 binaries do
 not implement `--setup-keybind`: upgrade that binary (or rebuild from current
 source) before using the action. Published 0.3.1 binaries already dispatch the
 helper at runtime. To gain the later Windows ACL append fix, update the actual
@@ -447,8 +451,8 @@ runtime still requires `stty` and a running Herdr session (manifest minimum 0.9.
 Python is an installation/setup/test prerequisite, not a popup runtime dependency.
 No tooling is installed by this helper.
 
-For the current checkout, the installer requires the agreed version's archive
-and adjacent checksum for exactly one target:
+The installer requires the checkout version's archive and adjacent checksum
+for exactly one target. The published Unix 0.3.1 pairs are:
 
 ```text
 herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz[.sha256]
@@ -458,9 +462,10 @@ herdr-crossroads-0.3.1-x86_64-apple-darwin.tar.gz[.sha256]
 
 `[.sha256]` denotes the additional checksum file, not a literal filename.
 These 0.3.1 archives and checksums are publicly available from the release linked
-above. Without an override, this checkout downloads its exact version's assets;
-it never silently selects an older release. Use the explicit override below for
-trusted offline assets.
+above. Without an override, the installer requests assets from the checkout's
+exact version; it never silently selects an older release. For unpublished
+[0.4.0 preparation](releases.md#040-local-preparation), use the explicit override
+below with freshly built, trusted local assets.
 Selection uses the **running Python process architecture**, not physical hardware:
 ARM64 selects `aarch64-apple-darwin`; an x86_64 process under Rosetta selects the
 Intel asset. Actual Rosetta execution has **not** been proven. Older or unknown
@@ -664,7 +669,9 @@ clone/build/link alternative.
 **Publication order matters:** do not move the default branch to a new version without
 matching approved assets available, unless a separately approved, controlled
 publication window explicitly handles that gap. Otherwise the normal install
-command fails closed. To pin the released four-target source, use
+command fails closed. Keep this 0.4.0 checkout off the default branch until
+the [0.4.0 promotion requirements](releases.md#040-local-preparation) are met.
+To pin the released four-target source, use
 `herdr plugin install eisenhauer-dev/herdr-crossroads --ref v0.3.1`, noting that
 this omits the later Windows ACL helper fix. The unpinned default-branch route
 includes that fix while still installing 0.3.1 binary assets. The older Linux/macOS

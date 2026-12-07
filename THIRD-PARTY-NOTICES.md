@@ -54898,46 +54898,29 @@ License: Unicode-DFS-2016
 
 ```
 
-## Actual Ubuntu 24.04 CI builder
+## Ubuntu 24.04 CI builder (2026-12-07 snapshot)
 
-LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475fd887e137929741f1aa9c41591f
+LICENSES/ubuntu-24.04-20261207-system.json; SHA256: 4ca3542b645c815b655b6f7cc7257d2b941700d4f4e4a23bb515f00a4e4f49bc
 
 ```
 {
-  "run_url": "https://github.com/eisenhauer-dev/herdr-crossroads/actions/runs/38812409902",
-  "commit": "47b5a5774eb6227809c222323668a6c1e5b35b2f",
-  "artifact_id": "12008823316",
-  "collector_sha256": "ebf53e4d5191e258a46fbdb438a4b908508c404fb5045fcda525c34bcce6afc4",
-  "binary_sha256": "63857e066f8e4c7821114107292e5e973aaab0b12144ab13b1a63e59611bace1",
-  "map_sha256": "ef6bbe624753a8a54c94a0592f155c90fecfa0fdf5f66ebbd3271ccb5c3432b6",
+  "snapshot": "https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/",
+  "verification_date": "2026-12-07",
+  "signing_key": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+  "inrelease_sha256": {
+    "noble": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+    "noble-updates": "a94e09a801574bccf1b47d4c07ac87ef38ca2837665d8476e093370a73ec0e94",
+    "noble-security": "acca6fccffd80c2be2d0b8b121e1f8cc46db99851210132d765d4c791a394ee4"
+  },
+  "index_url": "https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/dists/noble-updates/main/binary-amd64/Packages.xz",
+  "index_sha256": "0e688461d4f17e0aa86e96d436fccc63a1a0540b3218bc150d645e812643fc29",
   "packages": [
     {
-      "Package": "libc6",
-      "Version": "2.39-0ubuntu8.9",
-      "Filename": "pool/main/g/glibc/libc6_2.39-0ubuntu8.9_amd64.deb",
-      "Size": "3264314",
-      "SHA256": "ff5557d99b51f761c4b7c92368b9cc45565eda17df9bf9eb4b134d09825008be"
-    },
-    {
-      "Package": "libc6-dev",
-      "Version": "2.39-0ubuntu8.9",
-      "Filename": "pool/main/g/glibc/libc6-dev_2.39-0ubuntu8.9_amd64.deb",
-      "Size": "2125612",
-      "SHA256": "e13d5fcc1b2a86f75bca8e0026a8e39f24fe97ca86e92be79991f8697eb1306f"
-    },
-    {
-      "Package": "libgcc-13-dev",
-      "Version": "13.3.0-6ubuntu2~24.04.1",
-      "Filename": "pool/main/g/gcc-13/libgcc-13-dev_13.3.0-6ubuntu2~24.04.1_amd64.deb",
-      "Size": "2680642",
-      "SHA256": "cd689db2691edaa10f37329307292796bb599e722e0505c79e14caaa1fe9a93a"
-    },
-    {
-      "Package": "libgcc-s1",
-      "Version": "14.2.0-4ubuntu2~24.04.1",
-      "Filename": "pool/main/g/gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.1_amd64.deb",
-      "Size": "78392",
-      "SHA256": "aa7fadbe33b78bcf99885318040601c550c208929565b179891d9a3cc2aa68cd"
+      "Package": "base-files",
+      "Version": "13ubuntu10.5",
+      "Filename": "pool/main/b/base-files/base-files_13ubuntu10.5_amd64.deb",
+      "Size": "73220",
+      "SHA256": "87e8c41e62f61625fb78a982d0bc0a70f40ef8375bc313b154914d1b3759c823"
     },
     {
       "Package": "gcc-13-base",
@@ -54954,19 +54937,35 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
       "SHA256": "b95c172411a7fdae70307cf33a9f5320ba5e056b556454543dd5b679d5ce1c4f"
     },
     {
-      "Package": "base-files",
-      "Version": "13ubuntu10.5",
-      "Filename": "pool/main/b/base-files/base-files_13ubuntu10.5_amd64.deb",
-      "Size": "73220",
-      "SHA256": "87e8c41e62f61625fb78a982d0bc0a70f40ef8375bc313b154914d1b3759c823"
+      "Package": "libc6",
+      "Version": "2.39-0ubuntu8.12",
+      "Filename": "pool/main/g/glibc/libc6_2.39-0ubuntu8.12_amd64.deb",
+      "Size": "3264258",
+      "SHA256": "d821b41fc59cb4978ecd53bc83e5c964ac15d305c8d2ac4c8a35aebe55010fb9"
+    },
+    {
+      "Package": "libc6-dev",
+      "Version": "2.39-0ubuntu8.12",
+      "Filename": "pool/main/g/glibc/libc6-dev_2.39-0ubuntu8.12_amd64.deb",
+      "Size": "2124506",
+      "SHA256": "d81dd6dc9d515762cc93f338efa6219252acf3e2e87b5b89dd7dc517741e6eed"
+    },
+    {
+      "Package": "libgcc-13-dev",
+      "Version": "13.3.0-6ubuntu2~24.04.1",
+      "Filename": "pool/main/g/gcc-13/libgcc-13-dev_13.3.0-6ubuntu2~24.04.1_amd64.deb",
+      "Size": "2680642",
+      "SHA256": "cd689db2691edaa10f37329307292796bb599e722e0505c79e14caaa1fe9a93a"
+    },
+    {
+      "Package": "libgcc-s1",
+      "Version": "14.2.0-4ubuntu2~24.04.1",
+      "Filename": "pool/main/g/gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.1_amd64.deb",
+      "Size": "78392",
+      "SHA256": "aa7fadbe33b78bcf99885318040601c550c208929565b179891d9a3cc2aa68cd"
     }
   ],
-  "index_url": "https://archive.ubuntu.com/ubuntu/dists/noble-updates/main/binary-amd64/Packages.xz",
-  "index_sha256": "38d61795a45310ac384eb4bf129a13874c9fc709f6a6e37914e5b9e671cd53c4",
-  "inrelease_sha256": "2a917766cbe287937499c6b41c629dd904b8aca523fc22f96e408f8c7b981f37",
-  "signing_key": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
-  "verification_date": "2026-10-15",
-  "method": "All 14 actual CI candidate hashes (including crt1.o) match exact official package payloads. Packages match the signed Ubuntu noble-updates index, whose hash matches InRelease; gpgv verified InRelease with the installed Ubuntu archive keyring. Copyright files follow package symlinks into matching gcc-base packages. Common license texts come from verified base-files 13ubuntu10.5; this donor version is not claimed to be installed on the CI runner. Current-host validation compares their bytes, not the donor package version. Package candidates do not prove linked contributions."
+  "method": "Rootless clean install from the hash-pinned Ubuntu Base 24.04.5 amd64 tarball and signed snapshot transaction. The 13 recorded GCC candidates, crt1.o, and all installed notice/license bytes match files extracted from the seven exact amd64 payloads authenticated by the signed noble-updates index. This is builder input evidence, not a hosted CI artifact or proof of linked contributions."
 }
 ```
 
@@ -54980,9 +54979,9 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
   "packages": [
     {
       "name": "libc6-dev:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -54998,9 +54997,9 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
   "packages": [
     {
       "name": "libc6-dev:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55016,9 +55015,9 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
   "packages": [
     {
       "name": "libc6-dev:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55070,9 +55069,9 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
   "packages": [
     {
       "name": "libc6-dev:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55088,9 +55087,9 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
   "packages": [
     {
       "name": "libc6-dev:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55156,13 +55155,13 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
 {
   "query": "libc.so.6",
   "resolved": "/usr/lib/x86_64-linux-gnu/libc.so.6",
-  "sha256": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+  "sha256": "755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a",
   "packages": [
     {
       "name": "libc6:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55192,13 +55191,13 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
 {
   "query": "ld-linux-x86-64.so.2",
   "resolved": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
-  "sha256": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da",
+  "sha256": "5fc0940888e9d2e1a00e66d6b1a559c36364ee867683652e1074fa576952cc3f",
   "packages": [
     {
       "name": "libc6:amd64",
-      "version": "2.39-0ubuntu8.9",
+      "version": "2.39-0ubuntu8.12",
       "source": "glibc",
-      "source_version": "2.39-0ubuntu8.9"
+      "source_version": "2.39-0ubuntu8.12"
     }
   ]
 }
@@ -55206,30 +55205,38 @@ LICENSES/ubuntu-24.04-system.json; SHA256: 65e704e03ba5c44b749bca2c50b599d540475
 
 ### Verified glibc startup source exceptions
 
-LICENSES/glibc-2.39-0ubuntu8.9-startup.txt; SHA256: 6f8c852c70302bc94755c45004f3646fda0ccd99565bbd3220c875e7537ba2e8
+LICENSES/glibc-2.39-0ubuntu8.12-startup.txt; SHA256: ac049eacd9767e7ceea412695734a06471c84fa014481fdc0ec3ecc733152549
 
 ```
-Source: glibc 2.39-0ubuntu8.9
+Source: glibc 2.39-0ubuntu8.12
 Target: x86_64-unknown-linux-gnu
 
-Verified source provenance (2026-10-15)
+Verified source provenance (2026-12-07)
 =======================================
-URL: https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.39-0ubuntu8.9.dsc
-Bytes: 9387
-SHA256: 1b73a89e0910eb3e5920cde639ac7eb606256d8ee809688ff9b5912b67002711
-URL: https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.39.orig.tar.xz
+InRelease: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/dists/noble-updates/InRelease
+SHA256: a94e09a801574bccf1b47d4c07ac87ef38ca2837665d8476e093370a73ec0e94
+Ubuntu archive signing key: F6ECB3762474EDA9D21B7022871920D1991BC93C
+Sources index: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/dists/noble-updates/main/source/Sources.xz
+SHA256: 4b3ccb356f15e91b7844b0fd0a2377c341de9ed466cef5f22b3d398f9964aa9e
+
+URL: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/pool/main/g/glibc/glibc_2.39-0ubuntu8.12.dsc
+Bytes: 9391
+SHA256: 2dd63e1aef4623627bd67c1b8479baa585a68e98f27d2d4fe60d7cde57bcf7fc
+URL: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/pool/main/g/glibc/glibc_2.39-0ubuntu8.12.debian.tar.xz
+Bytes: 506308
+SHA256: cc7cf38a3060a282011e83c946b6cec1aebe9b04e21e133449abe28340a710f6
+URL: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/pool/main/g/glibc/glibc_2.39.orig.tar.xz
 Bytes: 18520988
 SHA256: f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926
-URL: https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.39-0ubuntu8.9.debian.tar.xz
-Bytes: 491440
-SHA256: d6114f2302896a3c8612453e1bf1d0e61603e3029ba4a7c246fbb1ab4c48d2b0
+URL: https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/pool/main/g/glibc/glibc_2.39.orig.tar.xz.asc
+Bytes: 833
+SHA256: 2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5
 
-Both archive sizes and SHA256 values match the exact DSC.
-dpkg-source --no-check -x applied the complete Ubuntu patch series.
-DSC signature could not be verified: the installed Ubuntu archive keyring
-does not contain signer 50C4A0DDCF31E452CEB19B516569D855A744BE93.
-HTTPS primary archive retrieval and matching DSC hashes
-establish retrieval/checksum provenance, not an independent source signature.
+The signed Ubuntu archive InRelease authenticates the Sources index; its
+size and SHA256 records authenticate the exact DSC and source archives.
+The archive hashes also match the DSC. The DSC uploader and upstream
+signatures were not independently verified. dpkg-source --no-check -x
+applied the complete Ubuntu patch series to the authenticated payloads.
 Source SHA256 values below cover complete patched files; the full leading
 copyright/license comments are reproduced verbatim.
 

@@ -527,6 +527,10 @@ def installed_system():
                         for path in sorted(notices | licenses)]
 
 
+SYSTEM_PROFILES = (("local-glibc-2.43", "2.43-2ubuntu2.4"),
+                   ("ubuntu-24.04-20261207", "2.39-0ubuntu8.12"))
+
+
 def system_notices(validate_installed=True):
     output = ["<h1>System startup and runtime provenance</h1>",
               "<p>Conservative inventory of two reviewed builders, in stable order. "
@@ -542,8 +546,7 @@ def system_notices(validate_installed=True):
               "source version, not other glibc sources or arbitrary GPL code.</p>"]
     installed = installed_system() if validate_installed else None
     matched = False
-    for name, source in [("local-glibc-2.43", "2.43-2ubuntu2.4"),
-                         ("ubuntu-24.04", "2.39-0ubuntu8.9")]:
+    for name, source in SYSTEM_PROFILES:
         path = ROOT / f"LICENSES/{name}-system.json"
         data = path.read_bytes()
         profile = json.loads(data)

@@ -6,8 +6,9 @@ publish assets, create tags, push refs, run Actions, or install/activate the plu
 **0.3.1 is released** for all four targets as the regular
 [Latest release](https://github.com/eisenhauer-dev/herdr-crossroads/releases/tag/v0.3.1)
 (published 2026-11-10 at 12:44:16Z), with the disclosed Windows compatibility and
-provenance limits. The package/manifest version remains **0.3.1**. The release
-includes cross-platform `setup-keybind` dispatch and viewport-only wheel scrolling.
+provenance limits. The local package/manifest version is **0.4.0**, not yet published.
+The 0.3.1 release includes cross-platform `setup-keybind` dispatch and viewport-only
+wheel scrolling.
 The default branch additionally contains a post-tag, Python-only Windows ACL
 append fix; the [checkpoint below](#post-tag-windows-helper-checkpoint) distinguishes
 that fix from immutable release content. Existing 0.3.1 binaries need updated
@@ -79,13 +80,33 @@ including formatting, Clippy, Rust/helper tests, the builder-profile gate, build
 all four full PTYs, packaging and upload. These are test-version results, not the
 fresh gates or separate publication approval for the regular `0.1.0` release above.
 
+## 0.4.0 local preparation
+
+The Cargo manifest, lock entry and plugin manifest agree on `0.4.0`. The
+refreshed canonical notice differs from the published 0.3.1 notice. The
+installer requests assets for its checkout's version and checks their notice
+bytes against that checkout; neither older archives nor renamed copies are
+valid substitutes. Keep `v0.3.1` and its assets unchanged. Do not promote this
+checkout to the public default branch until matching public 0.4.0 assets are
+available, the final tree and assets have passed independent review and native
+CI on all four targets, and the separate remote actions have been approved.
+For local install verification, use freshly built assets in a trusted local
+directory, not the public download route.
+
+On 2026-12-07, the refreshed Ubuntu builder reproduced the notice byte for byte
+and packaged Linux x86_64 `0.4.0` after all four full PTYs passed. Isolated
+Herdr 0.9.5 install/reinstall, installer rejection checks and all four
+installed-binary PTYs passed with that local archive. This is not hosted CI or
+public-install evidence.
+
 <a id="031-current-preparation"></a>
 
 ## 0.3.1 release and subsequent source update
 
-Cargo manifest, lock entry and plugin manifest declare `0.3.1`. The published
-release has archive, checksum, provenance and link-map assets for all four targets
-(16 assets). Its preparation added no dependencies. Current behavior comprises:
+The `v0.3.1` Cargo manifest, lock entry and plugin manifest declare `0.3.1`.
+The published release has archive, checksum, provenance and link-map assets for
+all four targets (16 assets). Its preparation added no dependencies. The release
+and subsequent source updates include:
 
 - The native `--setup-keybind` dispatcher for the explicit global action on
   Linux/macOS/Windows: `python3` on Unix, `python` on Windows, both **3.11+**.
@@ -364,7 +385,7 @@ checks passed. Exact artifact verification also passed; the
 [historical artifact receipt](builds.md#successful-windows-preparation-evidence)
 retains preparation-only provenance and limited retention, not release approval.
 Those historical versioned outputs use **0.2.0** and must not be relabeled.
-Fresh local preparation derives **0.3.1** names from the current canonical version;
+Fresh local preparation derives **0.4.0** names from the current canonical version;
 that does not verify new assets. See [the exact helper and artifact contract](builds.md#windows-preparation-not-certification).
 
 Historical MSVC pipeline success and exact artifact verification are recorded above.
@@ -402,24 +423,24 @@ the prepared route downloads the exact version from GitHub Releases. Publication
 of both test prereleases and execution of the full public cycle are recorded
 above; this verified test cycle is not regular-release approval.
 
-For current local `0.3.1` preparation, each of `x86_64-unknown-linux-gnu`,
+For current local `0.4.0` preparation, each of `x86_64-unknown-linux-gnu`,
 `aarch64-apple-darwin`, `x86_64-apple-darwin`, and `x86_64-pc-windows-gnu`
 produces four distinct assets: 16 target-specific names if all four gates pass,
 not a claim that those assets exist or are approved. Linux example:
 
 ```text
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.provenance.json
-target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.link.map
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.provenance.json
+target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.link.map
 ```
 
 New Unix builds' tar contains the exact tested executable, preserving its executable mode,
 `herdr-crossroads.sha256`, the project's `LICENSE`, and `THIRD-PARTY-NOTICES.md`.
 The installer requires all four files and retains both notices beside the binary.
 The already-published `v0.1.0` archive still contains `THIRD-PARTY-NOTICES.html`;
-it is not replaced or relabeled by this conversion. New 0.3.1 builds are
-separate; never replace v0.1.0 or v0.2.0 assets. When the checkout version is 0.1.0, the
+it is not replaced or relabeled by this conversion. New 0.4.0 builds are
+separate; never replace published assets. When the checkout version is 0.1.0, the
 installer accepts only the exact historical HTML paired with the pinned equivalent Markdown;
 [installation](installation.md#validation-and-failure-behavior) specifies the hashes
 and unchanged negative checks. Old pinned checkouts continue installing HTML.
@@ -556,6 +577,8 @@ python3 tests/test_pr_source_policy.py
 python3 tests/test_version.py
 python3 tests/test_build_linux.py
 python3 tests/test_build_macos.py
+# Run the provenance fixtures on the host with HOME outside /tmp/opencode.
+# The packaging container uses that directory as HOME, changing the expected paths.
 python3 tests/test_build_provenance.py
 python3 tests/test_windows_provenance.py
 python3 tests/test_windows_workflow.py
@@ -566,8 +589,8 @@ python3 tests/test_distribution_helpers.py
 python3 tests/test_release_install_helpers.py
 python3 tests/test_notices.py
 sh scripts/build-linux.sh
-(cd target/builds && sha256sum -c herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz.sha256)
-tar -tvzf target/builds/herdr-crossroads-0.3.1-x86_64-unknown-linux-gnu.tar.gz
+(cd target/builds && sha256sum -c herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256)
+tar -tvzf target/builds/herdr-crossroads-0.4.0-x86_64-unknown-linux-gnu.tar.gz
 ```
 
 This block is the Linux preflight. On each native Mac use the corresponding
@@ -582,22 +605,36 @@ suite and the actual release link, four full PTYs, and packaging run in a
 container because the runner's installed GCC and glibc inputs can drift.
 The [container recipe](../.github/workflows/linux-builder.Dockerfile) uses
 the SHA256-pinned official Ubuntu Base 24.04.5 amd64 tarball and APT's signed,
-hash-pinned `noble` and `noble-updates` indexes from the
-[2026-10-15 00:00 UTC Ubuntu snapshot](https://snapshot.ubuntu.com/ubuntu/20261015T000000Z/).
-This preserves the existing reviewed Ubuntu profile, not a new profile.
-APT plans the complete transaction, including transitive dependencies, from
-those indexes. A [CI helper](../.github/workflows/linux-builder-packages.sh)
+hash-pinned `noble`, `noble-updates` and `noble-security` indexes from the
+[2026-12-07 09:00 UTC Ubuntu snapshot](https://snapshot.ubuntu.com/ubuntu/20261207T090000Z/).
+Update to a reviewed stable Noble snapshot deliberately; floating latest would
+change release inputs without renewing the build and license evidence.
+APT plans one transaction from those indexes for the pinned tools, startup
+and runtime packages, updates to the installed base, and transitive dependencies.
+A [CI helper](../.github/workflows/linux-builder-packages.sh)
 fetches its exact payloads in parallel, with bounded retries across the pinned
-snapshot, the official Ubuntu archive, and nearby official snapshots. These
-alternatives are payload endpoints only: they cannot change package selection.
+snapshot, the official Ubuntu archive and security servers, and nearby official
+snapshots. These alternatives serve only payloads: they cannot change package
+selection.
 APT verifies each download against the selected index's SHA256, and the helper
 checks the size before staging it under APT's cache filename. Installation
 uses the same transaction with downloads and container networking disabled.
 If the base, indexes, or any exact payload are unavailable, or installed inputs
 no longer match, CI fails rather than using the runner or a different index.
 
-On 2026-12-04 a local rootless check of the pinned Ubuntu Base started with
-empty package lists and archives. Both `InRelease` pins passed, all 76 planned
+The 2026-12-07 rootless check of the hash-pinned base started with empty package
+lists and archives. All three `InRelease` pins passed; all 93 APT payloads came
+from the pinned snapshot. With the Git payload removed, the offline install
+failed without changing dpkg status. With the complete cache, APT installed
+73 packages and upgraded 20 without network access; a simulated upgrade against
+the same snapshot found no further upgrades. Compared with the previous builder,
+the same 164 packages were installed, with 53 version changes. Bubblewrap's
+single mapped UID required using namespace root for APT's acquisition user;
+this was not hosted Docker execution and changed no host packages.
+
+**Previous builder (2026-10-15 snapshot):** On 2026-12-04 a local rootless
+check of the pinned Ubuntu Base started with empty package lists and archives.
+Both `InRelease` pins passed, all 76 planned
 payloads were fetched from official endpoints, and APT installed all 76 in an
 isolated network namespace. With only the exact Git payload missing, offline
 installation failed without changing the dpkg status. The local check used
@@ -635,9 +672,10 @@ They bind the final map to the exact tested binary, record tool/link command out
 and preserve installed package/source versions and file hashes where available.
 See [builder evidence and limits](builds.md#builderlink-evidence-not-distribution-approval).
 Review the normalized raw map rather than treating every traced file or GCC
-candidate as an actual contribution. The actual PR run's system candidates and
-exact Ubuntu package/source evidence are now recorded in the reviewed Ubuntu
-profile below. The [fresh 0.0.1 CI gate and matching raw-map/ELF checks](builds.md#current-001-public-pipeline-evidence)
+candidate as an actual contribution. The [active Ubuntu profile](#active-ubuntu-2404-system-profile)
+records the current builder inputs. The [historical Ubuntu profile](#ubuntu-2404-system-profile)
+records the old PR run's inputs and cannot validate the current builder. The
+[0.0.1 CI gate and matching raw-map/ELF checks](builds.md#current-001-public-pipeline-evidence)
 passed; repeat these checks for each new asset before distribution. A successful collection,
 profile match, or build alone is not distribution approval.
 
@@ -727,7 +765,7 @@ Review the inventory and full-text diff; generation is not legal approval.
 manifest/lock fingerprint (excluding only this project's version), exact Rust
 version, and actual installed system inputs against either reviewed builder.
 Matching includes resolved GCC candidate paths/hashes, exact binary/source package
-versions and complete installed copyright/common-license bytes. Both checked-in
+versions and complete installed copyright/common-license bytes. Both active
 profiles and their exact source evidence are mandatory; notice-text hashes and
 source-evidence hashes are checked, and the canonical system section must equal
 its checked-in-data rendering. Missing, changed or unreviewed inputs fail before
@@ -745,7 +783,45 @@ newly linked ELF contributions. These are builder controls, not runtime distro
 constraints. Reassess changed builders, custom license paths and inline attribution
 requirements explicitly rather than assuming filename matching covers future inputs.
 
+### Active Ubuntu 24.04 system profile
+
+[`LICENSES/ubuntu-24.04-20261207-system.json`](../LICENSES/ubuntu-24.04-20261207-system.json)
+records the installed startup/runtime inputs from the dated snapshot, not an
+artifact from hosted CI. The three snapshot `InRelease` files matched the signed
+metadata served by the live archive and security endpoints on 2026-12-07,
+verified with Ubuntu archive key `F6ECB3762474EDA9D21B7022871920D1991BC93C`
+from the pinned base. The profile's seven exact `.deb` payloads matched the
+signed `noble-updates` amd64 package index. The 13 recorded candidates, `crt1.o`,
+and all 11 installed copyright/common-license files matched the extracted payloads.
+
+| Inputs | Binary/source package version |
+| --- | --- |
+| glibc startup, nonshared and runtime inputs | `libc6-dev:amd64`, `libc6:amd64`; `glibc 2.39-0ubuntu8.12` |
+| GCC CRT and static runtime | `libgcc-13-dev:amd64`; `gcc-13 13.3.0-6ubuntu2~24.04.1` |
+| Dynamic GCC runtime | `libgcc-s1:amd64`; `gcc-14 14.2.0-4ubuntu2~24.04.1` |
+
+The [exact glibc evidence](../LICENSES/glibc-2.39-0ubuntu8.12-startup.txt)
+records the chain from the signed `noble-updates` `InRelease` through `Sources.xz`
+to the DSC and source archives, with the full eight exception headers from the
+patched files. The archive and DSC bytes are authenticated by the signed Ubuntu
+index; the DSC uploader and upstream signatures were not independently verified.
+The exceptions apply only to those files, not `csu/init.c` or
+`csu/static-reloc.c`. No prior binary, notice payload or published asset was changed.
+
+The refreshed builder's pre-bump local link matched the authenticated startup
+objects. Its bound ELF and map showed the expected glibc and GCC startup
+sections, no `libc_nonshared.a` or static `libgcc` contributions, and neither
+`_IO_stdin_used` nor `_dl_relocate_static_pie`. The ELF used external `libc`,
+`libm`, `libgcc_s` and the glibc loader. All four full PTY gates passed; the
+local archive matched both checksums, the tested binary, and the canonical
+notice bytes. Isolated Herdr 0.9.5 install/reinstall, rejection checks, and
+all four installed-binary PTYs also passed for that archive. These are local
+results for one link; repeat the comparison on the final CI artifact before
+distribution.
+
 ### Ubuntu 24.04 system profile
+
+**Historical evidence, not accepted for new builds.**
 
 `LICENSES/ubuntu-24.04-system.json` records actual candidates from public PR run
 [38812409902](https://github.com/eisenhauer-dev/herdr-crossroads/actions/runs/38812409902),

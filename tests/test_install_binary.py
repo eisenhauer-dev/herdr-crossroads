@@ -237,7 +237,11 @@ class InstallBinaryTests(unittest.TestCase):
         shutil.copytree(ROOT / "LICENSES", source / "LICENSES")
         (source / "src").mkdir()
         (source / "src/main.rs").touch()
-        return patch.dict(generator["generate"].__globals__, ROOT=source)
+        profiles = (("local-glibc-2.43", "2.43-2ubuntu2.4"),
+                    ("ubuntu-24.04", "2.39-0ubuntu8.9"))
+        historical = json.loads((source / "LICENSES/ubuntu-24.04-system.json").read_bytes())
+        return patch.dict(generator["generate"].__globals__, ROOT=source, SYSTEM_PROFILES=profiles,
+                          installed_system=lambda: (historical["candidates"], historical["notices"]))
 
     def check_published_html_requires_exact_version_and_equivalent_trusted_markdown(self):
         generator = runpy.run_path(str(ROOT / "scripts/third-party-notices.py"))
